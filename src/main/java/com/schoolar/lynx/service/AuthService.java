@@ -3,6 +3,7 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.domain.model.RefreshToken;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.UserDetailsImpl;
@@ -67,7 +68,7 @@ public class AuthService {
             HttpServletResponse response
     ) {
         if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
-            throw new RuntimeException("Email já cadastrado");
+            throw new EmailAlreadyRegisteredException();
         }
 
         User user = User.builder()
