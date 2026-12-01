@@ -3,13 +3,16 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.domain.model.RefreshToken;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.UserDetailsImpl;
+import com.schoolar.lynx.storage.StorageService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -30,6 +33,10 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final UserCompanyRepository userCompanyRepository;
+    private final StorageService storageService;
+
+    @Value("${jwt.token.secure}")
+    private Boolean jwtTokenSecure;
 
     public void login(LoginRequestDTO dto, HttpServletResponse response) {
         User user = userRepository.findByEmail(dto.getEmail())
@@ -56,9 +63,12 @@ public class AuthService {
             addAccessTokenCookie(response, accessToken);
     }
 
-    public String register(RegisterRequestDTO dto) {
+    public void register(
+            RegisterRequestDTO dto,
+            HttpServletResponse response
+    ) {
         if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
-            throw new RuntimeException("Email já cadastrado");
+            throw new EmailAlreadyRegisteredException();
         }
 
         User user = User.builder()
@@ -71,7 +81,11 @@ public class AuthService {
 
         userRepository.save(user);
 
-        return jwtService.generateToken(user);
+        String accessToken = jwtService.generateToken(user);
+        String refreshToken = refreshTokenService.create(user);
+
+        addAccessTokenCookie(response, accessToken);
+        addRefreshTokenCookie(response, refreshToken);
     }
 
     public AuthUserDTO me() {
@@ -94,6 +108,12 @@ public class AuthService {
                         "Usuário não encontrado"
                 ));
 
+        String profilePhotoUrl = null;
+
+        if (user.getProfilePhoto() != null && !user.getProfilePhoto().isBlank()) {
+            profilePhotoUrl = storageService.getUrl(user.getProfilePhoto());
+        }
+
         List<UserCompanyResponse> companies =
                 userCompanyRepository.findAllByUserId(user.getId())
                         .stream()
@@ -110,6 +130,7 @@ public class AuthService {
                 .id(user.getId())
                 .name(user.getName())
                 .email(user.getEmail())
+                .profilePhoto(profilePhotoUrl)
                 .companies(companies)
                 .build();
     }
@@ -140,7 +161,7 @@ public class AuthService {
         ResponseCookie cookie = ResponseCookie
                 .from("refresh_token", "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(jwtTokenSecure)
                 .sameSite("Lax")
                 .path("/auth/refresh")
                 .maxAge(Duration.ZERO)
@@ -155,7 +176,7 @@ public class AuthService {
         ResponseCookie cookie = ResponseCookie
                 .from("access_token", token)
                 .httpOnly(true)
-                .secure(false) //TODO: em prod isso deve ser true
+                .secure(jwtTokenSecure)
                 .sameSite("Lax")
                 .path("/")
                 .maxAge(Duration.ofMinutes(15))
@@ -170,7 +191,7 @@ public class AuthService {
         ResponseCookie cookie = ResponseCookie
                 .from("refresh_token", token)
                 .httpOnly(true)
-                .secure(false) //TODO: em prod isso deve ser true
+                .secure(jwtTokenSecure)
                 .sameSite("Lax")
                 .path("/auth/refresh")
                 .maxAge(Duration.ofDays(7))
