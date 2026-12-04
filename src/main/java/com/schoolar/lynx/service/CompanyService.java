@@ -134,7 +134,6 @@ public class CompanyService {
         return MapperUtil.parseObject(savedCompany, CompanyResponseDTO.class);
     }
 
-
     public CompanyResponseDTO findActiveInactiveById(UUID id){
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
