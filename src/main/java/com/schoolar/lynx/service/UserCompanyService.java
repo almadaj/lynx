@@ -12,15 +12,10 @@ import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.StorageService;
-import com.schoolar.lynx.utils.MapperUtil;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -73,6 +68,7 @@ public class UserCompanyService {
 
         Optional<UserCompany> existingUserCompany =
                 userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
+
         if (existingUserCompany.isPresent()) {
             UserCompany userCompany = existingUserCompany.get();
 
@@ -89,6 +85,8 @@ public class UserCompanyService {
             UserCompany saved = userCompanyRepository.save(userCompany);
             return userCompanyMapper.toResponse(saved);
         }
+
+        validateUserHasNoOtherCompany(user.getId(), companyId);
 
         UserCompany userCompany = new UserCompany();
         userCompany.setCompany(company);
@@ -117,6 +115,7 @@ public class UserCompanyService {
 
         Optional<UserCompany> existingUserCompany =
                 userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
+
         if (existingUserCompany.isPresent()) {
             UserCompany userCompany = existingUserCompany.get();
 
@@ -126,12 +125,15 @@ public class UserCompanyService {
                         "Usuário já pertence a esta empresa."
                 );
             }
+
             userCompany.setActive(true);
             userCompany.setRole(Role.STUDENT);
 
             UserCompany saved = userCompanyRepository.save(userCompany);
             return userCompanyMapper.toResponse(saved);
         }
+
+        validateUserHasNoOtherCompany(user.getId(), companyId);
 
         UserCompany userCompany = new UserCompany();
         userCompany.setCompany(company);
@@ -156,6 +158,8 @@ public class UserCompanyService {
             UserCompany saved = userCompanyRepository.save(userCompany);
             return userCompanyMapper.toResponse(saved);
         }
+
+        validateUserHasNoOtherCompany(user.getId(), company.getId());
 
         UserCompany userCompany = new UserCompany();
         userCompany.setUser(user);
@@ -305,5 +309,21 @@ public class UserCompanyService {
         ));
 
         return dto;
+    }
+
+    private void validateUserHasNoOtherCompany(UUID userId, UUID companyId) {
+        Optional<UserCompany> existing =
+                userCompanyRepository.findByUserIdAndCompanyId(userId, companyId);
+
+        if (existing.isPresent()) {
+            return;
+        }
+
+        if (userCompanyRepository.existsByUserId(userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Este usuário já está vinculado a outra instituição."
+            );
+        }
     }
 }

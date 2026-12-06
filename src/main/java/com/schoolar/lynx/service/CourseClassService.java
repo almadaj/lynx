@@ -63,7 +63,7 @@ public class CourseClassService {
         finalDto.setCompany(company);
         finalDto.setTeacher(teacher);
         finalDto.setStartDate(dto.getStartDate());
-        finalDto.setStartDate(dto.getStartDate());
+        finalDto.setEndDate(dto.getEndDate());
 
         CourseClass savedClass = courseRepository.save(finalDto);
         classCreatedProducer.publish(

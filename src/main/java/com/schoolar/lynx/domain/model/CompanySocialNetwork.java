@@ -1,8 +1,7 @@
 package com.schoolar.lynx.domain.model;
 
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
 import java.util.UUID;
 
@@ -10,6 +9,9 @@ import java.util.UUID;
 @Table(name = "company_social_network", schema = "configuracao")
 @Getter
 @Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class CompanySocialNetwork {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -25,4 +27,5 @@ public class CompanySocialNetwork {
 
     @Column(nullable = false)
     private String url;
+
 }
