@@ -147,7 +147,7 @@ public class AuthService {
                 .from("access_token", "")
                 .httpOnly(true)
                 .secure(false)
-                .sameSite("Lax")
+                .sameSite("None")
                 .path("/")
                 .maxAge(Duration.ZERO)
                 .build();
@@ -162,7 +162,7 @@ public class AuthService {
                 .from("refresh_token", "")
                 .httpOnly(true)
                 .secure(jwtTokenSecure)
-                .sameSite("Lax")
+                .sameSite("None")
                 .path("/auth/refresh")
                 .maxAge(Duration.ZERO)
                 .build();
@@ -177,7 +177,7 @@ public class AuthService {
                 .from("access_token", token)
                 .httpOnly(true)
                 .secure(jwtTokenSecure)
-                .sameSite("Lax")
+                .sameSite("None")
                 .path("/")
                 .maxAge(Duration.ofMinutes(15))
                 .build();
@@ -192,7 +192,7 @@ public class AuthService {
                 .from("refresh_token", token)
                 .httpOnly(true)
                 .secure(jwtTokenSecure)
-                .sameSite("Lax")
+                .sameSite("None")
                 .path("/auth/refresh")
                 .maxAge(Duration.ofDays(7))
                 .build();
