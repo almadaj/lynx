@@ -34,7 +34,7 @@ public class AccessCodeController {
         return ResponseEntity.ok(accessService.findById(id));
     }
 
-    @PostMapping("/{id}")
+    @PutMapping("/{id}")
     public ResponseEntity<AccessCodeResponseDTO> revokeCode(@PathVariable UUID id){
         return ResponseEntity.ok(accessService.revoke(id));
     }

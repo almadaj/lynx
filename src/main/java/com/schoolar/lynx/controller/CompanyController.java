@@ -1,7 +1,6 @@
 package com.schoolar.lynx.controller;
 
 import com.schoolar.lynx.domain.dto.*;
-import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.service.CompanyService;
 import com.schoolar.lynx.service.UserCompanyService;
 import jakarta.validation.Valid;
@@ -9,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import software.amazon.awssdk.services.s3.endpoints.internal.Value;
 
 import java.util.List;
 import java.util.UUID;
@@ -52,14 +50,19 @@ public class CompanyController {
         return ResponseEntity.ok(service.getStudentsBySchoolId(id));
     }
 
-    @PostMapping("/{id}/students")
-    public ResponseEntity<UserCompanyResponse> addStudentToCompany(@PathVariable UUID id, @RequestBody String email){
-        return ResponseEntity.ok(userCompanyService.addStudentToCompany(id, email));
-    }
+//    @PostMapping("/{id}/students")
+//    public ResponseEntity<UserCompanyResponse> addStudentToCompany(@PathVariable UUID id, @RequestBody String email){
+//        return ResponseEntity.ok(userCompanyService.addStudentToCompany(id, email));
+//    }
+//
+//    @PostMapping("/{id}/teachers")
+//    public ResponseEntity<UserCompanyResponse> addTeacherToCompany(@PathVariable UUID id, @RequestBody AddNewMemberDTO dto){
+//        return ResponseEntity.ok(userCompanyService.addTeacherToCompany(id, dto));
+//    }
 
-    @PostMapping("/{id}/teachers")
-    public ResponseEntity<UserCompanyResponse> addTeacherToCompany(@PathVariable UUID id, @RequestBody AddNewMemberDTO dto){
-        return ResponseEntity.ok(userCompanyService.addTeacherToCompany(id, dto));
+    @PostMapping("/add-member")
+    public ResponseEntity<UserCompanyResponse> addMemberByCode(@RequestBody String accessCode){
+        return ResponseEntity.ok(userCompanyService.addMemberByCode(accessCode));
     }
 
     @PutMapping("/{id}/promote")

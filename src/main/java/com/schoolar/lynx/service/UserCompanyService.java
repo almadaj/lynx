@@ -1,12 +1,15 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.*;
+import com.schoolar.lynx.domain.enums.AccessCodeRole;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.UserCompanyMapper;
 import com.schoolar.lynx.domain.mapper.UserMapper;
+import com.schoolar.lynx.domain.model.AccessCode;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.domain.model.UserCompany;
+import com.schoolar.lynx.repository.AccessCodeRepository;
 import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
@@ -18,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +36,7 @@ public class UserCompanyService {
     private final CompanyAuthorizationService authorizationService;
     private final StorageService storageService;
     private final UserCompanyMapper userCompanyMapper;
+    private final AccessCodeRepository accessCodeRepository;
 
     public List<UserCompanyResponse> getMyCompaniesAndRoles() {
         User loggedUser = authUserService.get();
@@ -47,102 +52,102 @@ public class UserCompanyService {
                 .toList();
     }
 
-    @Transactional
-    public UserCompanyResponse addTeacherToCompany(UUID companyId, AddNewMemberDTO dto) {
-        authorizationService.require(Role.HEADTEACHER, companyId);
-
-        Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Empresa não encontrada"
-                ));
-        User user = userRepository.findByEmail(dto.getEmail())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado"
-                ));
-
-        if (dto.getRole() == Role.ADMIN || dto.getRole() == Role.PRINCIPAL ) {
-            throw new IllegalArgumentException("Papel administrativo inválido.");
-        }
-
-        Optional<UserCompany> existingUserCompany =
-                userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
-
-        if (existingUserCompany.isPresent()) {
-            UserCompany userCompany = existingUserCompany.get();
-
-            if (userCompany.getActive()) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Usuário já pertence a esta empresa."
-                );
-            }
-
-            userCompany.setActive(true);
-            userCompany.setRole(dto.getRole());
-
-            UserCompany saved = userCompanyRepository.save(userCompany);
-            return userCompanyMapper.toResponse(saved);
-        }
-
-        validateUserHasNoOtherCompany(user.getId(), companyId);
-
-        UserCompany userCompany = new UserCompany();
-        userCompany.setCompany(company);
-        userCompany.setUser(user);
-        userCompany.setRole(dto.getRole());
-
-        UserCompany saved = userCompanyRepository.save(userCompany);
-
-        return userCompanyMapper.toResponse(saved);
-    }
-
-    @Transactional
-    public UserCompanyResponse addStudentToCompany(UUID companyId, String email) {
-        authorizationService.require(Role.HEADTEACHER, companyId);
-
-        Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Empresa não encontrada"
-                ));
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado"
-                ));
-
-        Optional<UserCompany> existingUserCompany =
-                userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
-
-        if (existingUserCompany.isPresent()) {
-            UserCompany userCompany = existingUserCompany.get();
-
-            if (userCompany.getActive()) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Usuário já pertence a esta empresa."
-                );
-            }
-
-            userCompany.setActive(true);
-            userCompany.setRole(Role.STUDENT);
-
-            UserCompany saved = userCompanyRepository.save(userCompany);
-            return userCompanyMapper.toResponse(saved);
-        }
-
-        validateUserHasNoOtherCompany(user.getId(), companyId);
-
-        UserCompany userCompany = new UserCompany();
-        userCompany.setCompany(company);
-        userCompany.setUser(user);
-        userCompany.setRole(Role.STUDENT);
-
-        UserCompany saved = userCompanyRepository.save(userCompany);
-        return userCompanyMapper.toResponse(saved);
-    }
+//    @Transactional
+//    public UserCompanyResponse addTeacherToCompany(UUID companyId, AddNewMemberDTO dto) {
+//        authorizationService.require(Role.HEADTEACHER, companyId);
+//
+//        Company company = companyRepository.findById(companyId)
+//                .orElseThrow(() -> new ResponseStatusException(
+//                        HttpStatus.NOT_FOUND,
+//                        "Empresa não encontrada"
+//                ));
+//        User user = userRepository.findByEmail(dto.getEmail())
+//                .orElseThrow(() -> new ResponseStatusException(
+//                        HttpStatus.NOT_FOUND,
+//                        "Usuário não encontrado"
+//                ));
+//
+//        if (dto.getRole() == Role.ADMIN || dto.getRole() == Role.PRINCIPAL ) {
+//            throw new IllegalArgumentException("Papel administrativo inválido.");
+//        }
+//
+//        Optional<UserCompany> existingUserCompany =
+//                userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
+//
+//        if (existingUserCompany.isPresent()) {
+//            UserCompany userCompany = existingUserCompany.get();
+//
+//            if (userCompany.getActive()) {
+//                throw new ResponseStatusException(
+//                        HttpStatus.CONFLICT,
+//                        "Usuário já pertence a esta empresa."
+//                );
+//            }
+//
+//            userCompany.setActive(true);
+//            userCompany.setRole(dto.getRole());
+//
+//            UserCompany saved = userCompanyRepository.save(userCompany);
+//            return userCompanyMapper.toResponse(saved);
+//        }
+//
+//        validateUserHasNoOtherCompany(user.getId(), companyId);
+//
+//        UserCompany userCompany = new UserCompany();
+//        userCompany.setCompany(company);
+//        userCompany.setUser(user);
+//        userCompany.setRole(dto.getRole());
+//
+//        UserCompany saved = userCompanyRepository.save(userCompany);
+//
+//        return userCompanyMapper.toResponse(saved);
+//    }
+//
+//    @Transactional
+//    public UserCompanyResponse addStudentToCompany(UUID companyId, String email) {
+//        authorizationService.require(Role.HEADTEACHER, companyId);
+//
+//        Company company = companyRepository.findById(companyId)
+//                .orElseThrow(() -> new ResponseStatusException(
+//                        HttpStatus.NOT_FOUND,
+//                        "Empresa não encontrada"
+//                ));
+//        User user = userRepository.findByEmail(email)
+//                .orElseThrow(() -> new ResponseStatusException(
+//                        HttpStatus.NOT_FOUND,
+//                        "Usuário não encontrado"
+//                ));
+//
+//        Optional<UserCompany> existingUserCompany =
+//                userCompanyRepository.findByUserIdAndCompanyId(user.getId(), companyId);
+//
+//        if (existingUserCompany.isPresent()) {
+//            UserCompany userCompany = existingUserCompany.get();
+//
+//            if (userCompany.getActive()) {
+//                throw new ResponseStatusException(
+//                        HttpStatus.CONFLICT,
+//                        "Usuário já pertence a esta empresa."
+//                );
+//            }
+//
+//            userCompany.setActive(true);
+//            userCompany.setRole(Role.STUDENT);
+//
+//            UserCompany saved = userCompanyRepository.save(userCompany);
+//            return userCompanyMapper.toResponse(saved);
+//        }
+//
+//        validateUserHasNoOtherCompany(user.getId(), companyId);
+//
+//        UserCompany userCompany = new UserCompany();
+//        userCompany.setCompany(company);
+//        userCompany.setUser(user);
+//        userCompany.setRole(Role.STUDENT);
+//
+//        UserCompany saved = userCompanyRepository.save(userCompany);
+//        return userCompanyMapper.toResponse(saved);
+//    }
 
     @Transactional
     public UserCompanyResponse createPrincipalUserCompany(User user, Company company) {
@@ -231,6 +236,64 @@ public class UserCompanyService {
         }
 
         userCompany.setRole(dto.getRole());
+        UserCompany saved = userCompanyRepository.save(userCompany);
+        return userCompanyMapper.toResponse(saved);
+    }
+
+    @Transactional
+    public UserCompanyResponse addMemberByCode(String accessCode) {
+        User loggedUser = authUserService.get();
+
+        AccessCode ac = accessCodeRepository.findByCodeAndActiveTrue(accessCode)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Código de acesso não encontrado"
+                ));
+
+        if (ac.getExpiresAt() != null && ac.getExpiresAt().isBefore(Instant.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.GONE,
+                    "Este código de acesso expirou"
+            );
+        }
+
+        Company company = companyRepository.findById(ac.getCompany().getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Instituição não encontrada"
+                ));
+
+        Optional<UserCompany> existingUserCompany =
+                userCompanyRepository.findByUserIdAndCompanyId(
+                        loggedUser.getId(),
+                        company.getId()
+                );
+
+        Role role = toRole(ac.getRole());
+
+        if (existingUserCompany.isPresent()) {
+            UserCompany userCompany = existingUserCompany.get();
+
+            if (userCompany.getActive()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Usuário já pertence a esta instituição."
+                );
+            }
+
+            userCompany.setActive(true);
+            userCompany.setRole(role);
+
+            UserCompany saved = userCompanyRepository.save(userCompany);
+            return userCompanyMapper.toResponse(saved);
+        }
+
+        UserCompany userCompany = new UserCompany();
+        userCompany.setUser(loggedUser);
+        userCompany.setCompany(company);
+        userCompany.setRole(role);
+        userCompany.setActive(true);
+
         UserCompany saved = userCompanyRepository.save(userCompany);
         return userCompanyMapper.toResponse(saved);
     }
@@ -325,5 +388,12 @@ public class UserCompanyService {
                     "Este usuário já está vinculado a outra instituição."
             );
         }
+    }
+
+    private Role toRole(AccessCodeRole accessCodeRole) {
+        return switch (accessCodeRole) {
+            case STUDENT -> Role.STUDENT;
+            case TEACHER -> Role.TEACHER;
+        };
     }
 }
