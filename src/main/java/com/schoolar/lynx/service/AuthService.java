@@ -57,10 +57,10 @@ public class AuthService {
             HttpServletRequest request,
             HttpServletResponse response
     ) {
-            String refreshToken = extractRefreshToken(request);
-            RefreshToken token = refreshTokenService.validate(refreshToken);
-            String accessToken = jwtService.generateToken(token.getUser());
-            addAccessTokenCookie(response, accessToken);
+        String refreshToken = extractRefreshToken(request);
+        RefreshToken token = refreshTokenService.validate(refreshToken);
+        String accessToken = jwtService.generateToken(token.getUser());
+        addAccessTokenCookie(response, accessToken);
     }
 
     public void register(
@@ -136,17 +136,17 @@ public class AuthService {
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
-            String refreshToken = extractRefreshToken(request);
-            refreshTokenService.revoke(refreshToken);
-            deleteAccessTokenCookie(response);
-            deleteRefreshTokenCookie(response);
+        String refreshToken = extractRefreshToken(request);
+        refreshTokenService.revoke(refreshToken);
+        deleteAccessTokenCookie(response);
+        deleteRefreshTokenCookie(response);
     }
 
     private void deleteAccessTokenCookie(HttpServletResponse response) {
         ResponseCookie cookie = ResponseCookie
                 .from("access_token", "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(jwtTokenSecure)
                 .sameSite("None")
                 .path("/")
                 .maxAge(Duration.ZERO)
@@ -157,6 +157,7 @@ public class AuthService {
                 cookie.toString()
         );
     }
+
     private void deleteRefreshTokenCookie(HttpServletResponse response) {
         ResponseCookie cookie = ResponseCookie
                 .from("refresh_token", "")
@@ -172,6 +173,7 @@ public class AuthService {
                 cookie.toString()
         );
     }
+
     private void addAccessTokenCookie(HttpServletResponse response, String token){
         ResponseCookie cookie = ResponseCookie
                 .from("access_token", token)
@@ -202,6 +204,7 @@ public class AuthService {
                 cookie.toString()
         );
     }
+
     private String extractRefreshToken(HttpServletRequest request) {
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {

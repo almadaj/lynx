@@ -1,5 +1,6 @@
 package com.schoolar.lynx.notification.messaging.producer;
 
+import com.schoolar.lynx.domain.event.EventWrapper;
 import com.schoolar.lynx.domain.event.courseClass.ClassCreatedEvent;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.JacksonException;
@@ -23,12 +24,20 @@ public class ClassCreatedProducer {
 
     public void publish(ClassCreatedEvent event) {
         try {
-            String message = objectMapper.writeValueAsString(event);
+            String payload = objectMapper.writeValueAsString(event);
+
+            EventWrapper envelope = new EventWrapper(
+                    "CLASS_CREATED",
+                    payload
+            );
+
+            String message = objectMapper.writeValueAsString(envelope);
 
             rabbitTemplate.convertAndSend(
                     RabbitMQConfig.STUDY_QUEUE,
                     message
             );
+
         } catch (JacksonException e) {
             throw new IllegalStateException(
                     "Erro ao serializar o evento de criação da turma",
