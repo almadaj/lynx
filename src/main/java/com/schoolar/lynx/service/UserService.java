@@ -158,7 +158,7 @@ public class UserService {
         User user = repository.findById(loggedUser.getId())
                 .orElseThrow(()-> new RuntimeException("Usuário não encontrado"));
 
-        user.setProfilePhoto(storageService.getUrl(String.valueOf(user.getProfilePhoto())));
+        user.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
         List<UserCompanyResponse> companies = userCompanyService.getMyCompaniesAndRoles();
 
         UserResponseDTO dto = UserMapper.toResponseDTO(user);
