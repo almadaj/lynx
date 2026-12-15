@@ -7,6 +7,7 @@ import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.UserDetailsImpl;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,6 +62,11 @@ class CompanyServiceTest {
         company.setPrincipalTeacher(principal);
     }
 
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
     void shouldCreateCompanySuccessfully() {
         Authentication authentication = mock(Authentication.class);
@@ -83,9 +89,6 @@ class CompanyServiceTest {
         dto.setEmail("company@inc.com");
 
         when(userRepository.findByEmail("user@email.com"))
-                .thenReturn(Optional.of(principal));
-
-        when(userRepository.findById(principalId))
                 .thenReturn(Optional.of(principal));
 
         when(companyRepository.existsByEmail(anyString())).thenReturn(false);
