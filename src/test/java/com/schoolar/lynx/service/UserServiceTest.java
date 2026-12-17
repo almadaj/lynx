@@ -1,9 +1,13 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.UserResponseDTO;
+import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
 import com.schoolar.lynx.repository.UserRepository;
+import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.RailwayStorageService;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +17,10 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +35,21 @@ class UserServiceTest {
 
     @Mock
     private UserRepository repository;
+
+    @Mock
+    private AuthenticatedUserService authenticatedUserService;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private AuthService authService;
+
+    @Mock
+    private HttpServletResponse response;
 
     @InjectMocks
     private UserService service;
@@ -45,6 +66,7 @@ class UserServiceTest {
         user.setName("John");
         user.setEmail("john@email.com");
         user.setActive(true);
+        user.setPassword("hashed-password");
     }
 
     // ===============================
@@ -106,5 +128,148 @@ class UserServiceTest {
 
         assertFalse(user.isActive());
         Mockito.verify(repository).save(user);
+    }
+
+    // ===============================
+    // updateOwnInfo - altera nome e nascimento sem mexer nas credenciais
+    // ===============================
+    @Test
+    void shouldUpdateNameAndBirthWithoutReissuingCredentials() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setName("  John Doe  ");
+        dto.setBirth(LocalDate.of(2000, 1, 1));
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(repository.save(user)).thenReturn(user);
+
+        UserResponseDTO result = service.updateOwnInfo(dto, response);
+
+        assertEquals("John Doe", result.getName());
+        assertEquals(LocalDate.of(2000, 1, 1), result.getBirth());
+        assertEquals("john@email.com", result.getEmail());
+        verifyNoInteractions(refreshTokenService, authService, passwordEncoder);
+    }
+
+    // ===============================
+    // updateOwnInfo - campos nulos não apagam dados existentes
+    // ===============================
+    @Test
+    void shouldKeepExistingValuesWhenFieldsAreNull() {
+        user.setBirth(LocalDate.of(1990, 5, 10));
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(repository.save(user)).thenReturn(user);
+
+        UserResponseDTO result = service.updateOwnInfo(new UserUpdateRequestDTO(), response);
+
+        assertEquals("John", result.getName());
+        assertEquals(LocalDate.of(1990, 5, 10), result.getBirth());
+        assertEquals("john@email.com", result.getEmail());
+    }
+
+    // ===============================
+    // updateOwnInfo - troca de email reemite credenciais
+    // ===============================
+    @Test
+    void shouldReissueCredentialsWhenEmailChanges() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setEmail("new@email.com");
+        dto.setCurrentPassword("secret");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        when(repository.findByEmail("new@email.com")).thenReturn(Optional.empty());
+        when(repository.save(user)).thenReturn(user);
+
+        UserResponseDTO result = service.updateOwnInfo(dto, response);
+
+        assertEquals("new@email.com", result.getEmail());
+        verify(refreshTokenService).revokeAllByUser(user);
+        verify(authService).issueCredentials(user, response);
+    }
+
+    // ===============================
+    // updateOwnInfo - troca de email sem senha atual
+    // ===============================
+    @Test
+    void shouldRequireCurrentPasswordToChangeEmail() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setEmail("new@email.com");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateOwnInfo(dto, response)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(refreshTokenService, authService);
+    }
+
+    // ===============================
+    // updateOwnInfo - troca de email com senha incorreta
+    // ===============================
+    @Test
+    void shouldRejectEmailChangeWithWrongPassword() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setEmail("new@email.com");
+        dto.setCurrentPassword("wrong");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(passwordEncoder.matches("wrong", "hashed-password")).thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateOwnInfo(dto, response)
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        assertEquals("john@email.com", user.getEmail());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(refreshTokenService, authService);
+    }
+
+    // ===============================
+    // updateOwnInfo - email já cadastrado por outro usuário
+    // ===============================
+    @Test
+    void shouldRejectEmailAlreadyRegistered() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setEmail("taken@email.com");
+        dto.setCurrentPassword("secret");
+
+        User other = new User();
+        other.setId(UUID.randomUUID());
+        other.setEmail("taken@email.com");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        when(repository.findByEmail("taken@email.com")).thenReturn(Optional.of(other));
+
+        assertThrows(
+                EmailAlreadyRegisteredException.class,
+                () -> service.updateOwnInfo(dto, response)
+        );
+
+        assertEquals("john@email.com", user.getEmail());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(refreshTokenService, authService);
+    }
+
+    // ===============================
+    // updateOwnInfo - mesmo email não exige senha nem reemite credenciais
+    // ===============================
+    @Test
+    void shouldNotTreatSameEmailAsChange() {
+        UserUpdateRequestDTO dto = new UserUpdateRequestDTO();
+        dto.setEmail("john@email.com");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(repository.save(user)).thenReturn(user);
+
+        service.updateOwnInfo(dto, response);
+
+        verifyNoInteractions(refreshTokenService, authService, passwordEncoder);
     }
 }

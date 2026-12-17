@@ -1,24 +1,26 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.UserCompanyResponse;
-import com.schoolar.lynx.domain.dto.UserDTO;
 import com.schoolar.lynx.domain.dto.UserResponseDTO;
+import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
 import com.schoolar.lynx.domain.mapper.UserMapper;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.RailwayStorageService;
 import com.schoolar.lynx.utils.MapperUtil;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,24 +32,27 @@ public class UserService {
     private final RailwayStorageService storageService;
     private final AuthenticatedUserService authenticatedUserService;
     private final UserCompanyService userCompanyService;
+    private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
+    private final AuthService authService;
 
     public UserResponseDTO findById(UUID id) {
-        User user = repository.findById(id)
+        User loggedUser = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Usuário não encontrado"
                 ));
 
-        if (!user.isActive()) {
+        if (!loggedUser.isActive()) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Usuário não encontrado"
             );
         }
 
-        UserResponseDTO dto = MapperUtil.parseObject(user, UserResponseDTO.class);
+        UserResponseDTO dto = MapperUtil.parseObject(loggedUser, UserResponseDTO.class);
         dto.setProfilePhoto(
-                storageService.getUrl(user.getProfilePhoto())
+                storageService.getUrl(loggedUser.getProfilePhoto())
         );
         return dto;
     }
@@ -73,24 +78,61 @@ public class UserService {
         return dto;
     }
 
-    public UserResponseDTO update(UserDTO dto, UserDTO sessionUser) {
-        var user = repository.findById(dto.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
-        var session = repository.findById(sessionUser.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário de sessão não encontrado"));
+    @Transactional
+    public UserResponseDTO updateOwnInfo(UserUpdateRequestDTO dto, HttpServletResponse response) {
+        User loggedUser = authenticatedUserService.get();
 
-        user.setName(dto.getName());
-        user.setEmail(dto.getEmail());
-        user.setProfilePhoto(dto.getProfilePhoto());
-        user.setActive(dto.isActive());
-
-        if (sessionUser.equals(dto)){
-            user.setPassword(dto.getPassword());
-            user.setBirth(LocalDate.from(dto.getBirth().atStartOfDay()));
+        if (dto.getName() != null && !dto.getName().isBlank()) {
+            loggedUser.setName(dto.getName().trim());
         }
 
-        var savedUser = repository.save(user);
-        return MapperUtil.parseObject(savedUser, UserResponseDTO.class);
+        if (dto.getBirth() != null) {
+            loggedUser.setBirth(dto.getBirth());
+        }
+
+        boolean emailChanged = false;
+        if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
+            String newEmail = dto.getEmail().trim();
+            if (!newEmail.equals(loggedUser.getEmail())) {
+                validateEmailChange(loggedUser, newEmail, dto.getCurrentPassword());
+                loggedUser.setEmail(newEmail);
+                emailChanged = true;
+            }
+        }
+
+        User savedUser = repository.save(loggedUser);
+
+        if (emailChanged) {
+            refreshTokenService.revokeAllByUser(savedUser);
+            authService.issueCredentials(savedUser, response);
+            log.info("Email do usuário alterado e credenciais reemitidas. userId={}", savedUser.getId());
+        }
+
+        UserResponseDTO responseDTO = UserMapper.toResponseDTO(savedUser);
+        responseDTO.setProfilePhoto(storageService.getUrl(savedUser.getProfilePhoto()));
+        return responseDTO;
+    }
+
+    private void validateEmailChange(User user, String newEmail, String currentPassword) {
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Informe a senha atual para alterar o email"
+            );
+        }
+
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Senha atual incorreta"
+            );
+        }
+
+        repository.findByEmail(newEmail)
+                .filter(existing -> !existing.getId().equals(user.getId()))
+                .ifPresent(existing -> {
+                    throw new EmailAlreadyRegisteredException();
+                });
     }
 
     public void deleteById(UUID id){
@@ -133,7 +175,7 @@ public class UserService {
                 .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
         User loggedUser = authenticatedUserService.get();
 
-        if (loggedUser.getId() != user.getId()){
+        if (!loggedUser.getId().equals(user.getId())){
             throw new RuntimeException("Somente é alterar foto a própria foto de usuário");
         }
 
