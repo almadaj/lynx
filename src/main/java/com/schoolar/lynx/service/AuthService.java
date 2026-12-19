@@ -46,6 +46,13 @@ public class AuthService {
             throw new RuntimeException("Credenciais inválidas");
         }
 
+        issueCredentials(user, response);
+    }
+
+    /**
+     * Gera um novo access token e refresh token para o usuário e os envia como cookies.
+     */
+    public void issueCredentials(User user, HttpServletResponse response) {
         String accessToken = jwtService.generateToken(user);
         String refreshToken = refreshTokenService.create(user);
 
@@ -81,11 +88,7 @@ public class AuthService {
 
         userRepository.save(user);
 
-        String accessToken = jwtService.generateToken(user);
-        String refreshToken = refreshTokenService.create(user);
-
-        addAccessTokenCookie(response, accessToken);
-        addRefreshTokenCookie(response, refreshToken);
+        issueCredentials(user, response);
     }
 
     public AuthUserDTO me() {

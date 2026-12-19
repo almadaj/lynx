@@ -35,6 +35,7 @@ public class CompanyService {
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
     private final AuthenticatedUserService authUserService;
+    private final CompanyAuthorizationService authorizationService;
     private final UserCompanyRepository userCompanyRepository;
     private final UserCompanyService userCompanyService;
     private final StorageService storageService;
@@ -246,17 +247,26 @@ public class CompanyService {
     @Transactional
     public CompanyResponseDTO update(UUID id, UpdateCompanyDTO dto) {
         User loggedUser = authUserService.get();
-
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Empresa não encontrada"
                 ));
 
-        if (!company.getPrincipalTeacher().getId().equals(loggedUser.getId())) {
+        boolean isAdmin = authorizationService.getUserRole(
+                loggedUser.getId(),
+                company.getId()
+        ) == Role.ADMIN;
+
+
+        boolean isPrincipal = company.getPrincipalTeacher()
+                .getId()
+                .equals(loggedUser.getId());
+
+        if (!isAdmin && !isPrincipal) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Apenas o diretor pode alterar esta empresa"
+                    "Apenas administradores ou o diretor podem alterar esta empresa"
             );
         }
 
@@ -297,7 +307,6 @@ public class CompanyService {
             company.setAddress(dto.getAddress());
 
         company.setHasOnlineClass(dto.isHasOnlineClass());
-        company.setActive(dto.isActive());
 
         CompanyResponseDTO savedCompany = findActiveInactiveById(id);
         return savedCompany;

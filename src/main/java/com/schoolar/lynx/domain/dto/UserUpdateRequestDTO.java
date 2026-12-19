@@ -1,19 +1,17 @@
 package com.schoolar.lynx.domain.dto;
 
+import jakarta.validation.constraints.Email;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDate;
-import java.util.UUID;
 
 @Getter
 @Setter
-public class UserDTO {
-    private UUID id;
+public class UserUpdateRequestDTO {
     private String name;
+    @Email(message = "Email inválido")
     private String email;
-    private String password;
     private LocalDate birth;
-    private String profilePhoto;
-    private boolean isActive;
+    private String currentPassword;
 }

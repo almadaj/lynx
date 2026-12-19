@@ -16,5 +16,5 @@ public class UpdateCompanyDTO {
     private String cnpj;
     private String address;
     private boolean hasOnlineClass;
-    private boolean isActive;
+    //private boolean isActive;
 }

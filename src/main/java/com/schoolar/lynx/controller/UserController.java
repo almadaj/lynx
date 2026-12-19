@@ -1,8 +1,9 @@
 package com.schoolar.lynx.controller;
 
-import com.schoolar.lynx.domain.dto.UserDTO;
 import com.schoolar.lynx.domain.dto.UserResponseDTO;
-import com.schoolar.lynx.domain.enums.Role;
+import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import com.schoolar.lynx.service.UserService;
 import com.schoolar.lynx.storage.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -25,9 +26,12 @@ public class UserController {
     @Autowired
     private final StorageService storageService;
 
-    @PutMapping
-    public UserResponseDTO updateUser (@RequestBody UserDTO user, @RequestBody UserDTO sessionUser){
-        return service.update(user, sessionUser);
+    @PutMapping("/me")
+    public ResponseEntity<UserResponseDTO> updateMyInfo(
+            @Valid @RequestBody UserUpdateRequestDTO dto,
+            HttpServletResponse response
+    ) {
+        return ResponseEntity.ok(service.updateOwnInfo(dto, response));
     }
 
     @DeleteMapping("/{id}")

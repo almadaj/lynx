@@ -16,6 +16,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -71,6 +72,14 @@ public class RefreshTokenService {
                     refreshToken.setRevokedAt(Instant.now());
                     refreshTokenRepository.save(refreshToken);
                 });
+    }
+
+    public void revokeAllByUser(User user) {
+        Instant now = Instant.now();
+        List<RefreshToken> tokens =
+                refreshTokenRepository.findAllByUserIdAndRevokedAtIsNull(user.getId());
+        tokens.forEach(token -> token.setRevokedAt(now));
+        refreshTokenRepository.saveAll(tokens);
     }
 
     private String generateToken() {
