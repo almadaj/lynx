@@ -3,9 +3,9 @@ package com.schoolar.lynx.notification.messaging.consumer;
 import com.schoolar.lynx.config.RabbitMQConfig;
 import com.schoolar.lynx.domain.event.EventWrapper;
 import com.schoolar.lynx.domain.event.courseClass.ClassCreatedEvent;
-import com.schoolar.lynx.domain.event.userCompany.StudentJoinedCompanyEvent;
+import com.schoolar.lynx.domain.event.userCompany.UserJoinedCompanyEvent;
 import com.schoolar.lynx.notification.application.handler.ClassCreatedHandler;
-import com.schoolar.lynx.notification.application.handler.StudentJoinedCompanyHandler;
+import com.schoolar.lynx.notification.application.handler.UserJoinedCompanyHandler;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -17,16 +17,16 @@ public class ClassCreatedConsumer {
 
     private final ObjectMapper objectMapper;
     private final ClassCreatedHandler classCreatedHandler;
-    private final StudentJoinedCompanyHandler studentJoinedCompanyHandler;
+    private final UserJoinedCompanyHandler userJoinedCompanyHandler;
 
     public ClassCreatedConsumer(
             ObjectMapper objectMapper,
             ClassCreatedHandler classCreatedHandler,
-            StudentJoinedCompanyHandler studentJoinedCompanyHandler
+            UserJoinedCompanyHandler userJoinedCompanyHandler
     ) {
         this.objectMapper = objectMapper;
         this.classCreatedHandler = classCreatedHandler;
-        this.studentJoinedCompanyHandler = studentJoinedCompanyHandler;
+        this.userJoinedCompanyHandler = userJoinedCompanyHandler;
     }
 
     @RabbitListener(queues = RabbitMQConfig.STUDY_QUEUE)
@@ -45,14 +45,14 @@ public class ClassCreatedConsumer {
                 classCreatedHandler.handleClassCreated(event);
             }
 
-            case "STUDENT_JOINED_COMPANY" -> {
-                StudentJoinedCompanyEvent event =
+            case "USER_JOINED_COMPANY", "STUDENT_JOINED_COMPANY" -> {
+                UserJoinedCompanyEvent event =
                         objectMapper.readValue(
                                 envelope.payload(),
-                                StudentJoinedCompanyEvent.class
+                                UserJoinedCompanyEvent.class
                         );
 
-                studentJoinedCompanyHandler.handleStudentJoinedCompany(event);
+                userJoinedCompanyHandler.handleUserJoinedCompany(event);
             }
 
             default -> throw new IllegalArgumentException(
