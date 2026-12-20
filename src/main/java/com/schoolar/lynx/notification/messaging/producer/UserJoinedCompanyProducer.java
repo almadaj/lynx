@@ -2,19 +2,19 @@ package com.schoolar.lynx.notification.messaging.producer;
 
 import com.schoolar.lynx.config.RabbitMQConfig;
 import com.schoolar.lynx.domain.event.EventWrapper;
-import com.schoolar.lynx.domain.event.userCompany.StudentJoinedCompanyEvent;
+import com.schoolar.lynx.domain.event.userCompany.UserJoinedCompanyEvent;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-public class StudentJoinedCompanyProducer {
+public class UserJoinedCompanyProducer {
 
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
 
-    public StudentJoinedCompanyProducer(
+    public UserJoinedCompanyProducer(
             RabbitTemplate rabbitTemplate,
             ObjectMapper objectMapper
     ) {
@@ -22,12 +22,12 @@ public class StudentJoinedCompanyProducer {
         this.objectMapper = objectMapper;
     }
 
-    public void publish(StudentJoinedCompanyEvent event) {
+    public void publish(UserJoinedCompanyEvent event) {
         try {
             String payload = objectMapper.writeValueAsString(event);
 
             EventWrapper envelope = new EventWrapper(
-                    "STUDENT_JOINED_COMPANY",
+                    "USER_JOINED_COMPANY",
                     payload
             );
 
@@ -40,7 +40,7 @@ public class StudentJoinedCompanyProducer {
 
         } catch (JacksonException e) {
             throw new IllegalStateException(
-                    "Erro ao serializar o evento de criação da turma",
+                    "Erro ao serializar o evento de entrada na instituição",
                     e
             );
         }

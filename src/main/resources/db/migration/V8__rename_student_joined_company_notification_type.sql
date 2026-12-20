@@ -1,0 +1,3 @@
+UPDATE evento.notification
+SET type = 'USER_JOINED_COMPANY'
+WHERE type = 'STUDENT_JOINED_COMPANY';

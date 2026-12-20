@@ -3,5 +3,6 @@ package com.schoolar.lynx.domain.enums;
 public enum EventType {
     //ClassCourse
     CLASS_CREATED,
-    STUDENT_JOINED_COMPANY
+    USER_JOINED_COMPANY,
+    WELCOME_TO_COMPANY
 }

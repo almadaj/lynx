@@ -3,14 +3,14 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.domain.enums.AccessCodeRole;
 import com.schoolar.lynx.domain.enums.Role;
-import com.schoolar.lynx.domain.event.userCompany.StudentJoinedCompanyEvent;
+import com.schoolar.lynx.domain.event.userCompany.UserJoinedCompanyEvent;
 import com.schoolar.lynx.domain.mapper.UserCompanyMapper;
 import com.schoolar.lynx.domain.mapper.UserMapper;
 import com.schoolar.lynx.domain.model.AccessCode;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.domain.model.UserCompany;
-import com.schoolar.lynx.notification.messaging.producer.StudentJoinedCompanyProducer;
+import com.schoolar.lynx.notification.messaging.producer.UserJoinedCompanyProducer;
 import com.schoolar.lynx.repository.AccessCodeRepository;
 import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.UserCompanyRepository;
@@ -39,7 +39,7 @@ public class UserCompanyService {
     private final StorageService storageService;
     private final UserCompanyMapper userCompanyMapper;
     private final AccessCodeRepository accessCodeRepository;
-    private final StudentJoinedCompanyProducer studentJoinedCompanyProducer;
+    private final UserJoinedCompanyProducer userJoinedCompanyProducer;
 
     public List<UserCompanyResponse> getMyCompaniesAndRoles() {
         User loggedUser = authUserService.get();
@@ -296,14 +296,12 @@ public class UserCompanyService {
         }
 
         UserCompany saved = userCompanyRepository.save(userCompany);
-        if (role == Role.STUDENT) {
-            studentJoinedCompanyProducer.publish(
-                    new StudentJoinedCompanyEvent(
-                            loggedUser.getId(),
-                            company.getId()
-                    )
-            );
-        }
+        userJoinedCompanyProducer.publish(
+                new UserJoinedCompanyEvent(
+                        loggedUser.getId(),
+                        company.getId()
+                )
+        );
         return userCompanyMapper.toResponse(saved);
     }
 
