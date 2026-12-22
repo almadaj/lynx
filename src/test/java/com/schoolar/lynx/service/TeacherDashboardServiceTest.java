@@ -1,8 +1,9 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.TeacherDashboardDTO;
-import com.schoolar.lynx.domain.enums.Certification;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
+import com.schoolar.lynx.domain.enums.LanguageSkill;
+import com.schoolar.lynx.domain.enums.LearningGoal;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.repository.CourseClassRepository;
@@ -65,10 +66,15 @@ class TeacherDashboardServiceTest {
                         new LevelCount(LanguageLevel.A2, 10L),
                         new LevelCount(LanguageLevel.B1, 8L)
                 ));
-        when(learningProfileRepository.countTeacherStudentCertificationInterests(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
+        when(learningProfileRepository.countTeacherStudentLearningGoals(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
                 .thenReturn(List.of(
-                        new CertificationCount(Certification.IELTS, 7L),
-                        new CertificationCount(Certification.TOEFL, 3L)
+                        new GoalCount(LearningGoal.CONVERSATION, 7L),
+                        new GoalCount(LearningGoal.CERTIFICATION, 3L)
+                ));
+        when(learningProfileRepository.countTeacherStudentPrioritySkills(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
+                .thenReturn(List.of(
+                        new SkillCount(LanguageSkill.SPEAKING, 15L),
+                        new SkillCount(LanguageSkill.LISTENING, 6L)
                 ));
 
         TeacherDashboardDTO result = service.build(teacher, companyId);
@@ -86,9 +92,15 @@ class TeacherDashboardServiceTest {
         assertEquals(8L, result.getStudentsByCurrentLevel().get(LanguageLevel.B1));
         assertEquals(0L, result.getStudentsByCurrentLevel().get(LanguageLevel.C2));
 
-        assertEquals(List.of(Certification.IELTS, Certification.TOEFL),
-                List.copyOf(result.getCertificationInterests().keySet()));
-        assertEquals(7L, result.getCertificationInterests().get(Certification.IELTS));
+        assertEquals(List.of(LearningGoal.values()), List.copyOf(result.getLearningGoals().keySet()));
+        assertEquals(7L, result.getLearningGoals().get(LearningGoal.CONVERSATION));
+        assertEquals(3L, result.getLearningGoals().get(LearningGoal.CERTIFICATION));
+        assertEquals(0L, result.getLearningGoals().get(LearningGoal.TRAVEL));
+
+        assertEquals(List.of(LanguageSkill.values()), List.copyOf(result.getPrioritySkills().keySet()));
+        assertEquals(15L, result.getPrioritySkills().get(LanguageSkill.SPEAKING));
+        assertEquals(6L, result.getPrioritySkills().get(LanguageSkill.LISTENING));
+        assertEquals(0L, result.getPrioritySkills().get(LanguageSkill.WRITING));
     }
 
     @Test
@@ -101,7 +113,9 @@ class TeacherDashboardServiceTest {
                 .thenReturn(new QuestionOwnershipCount(0L, 0L));
         when(learningProfileRepository.countTeacherStudentsByCurrentLevel(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
                 .thenReturn(List.of());
-        when(learningProfileRepository.countTeacherStudentCertificationInterests(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
+        when(learningProfileRepository.countTeacherStudentLearningGoals(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
+                .thenReturn(List.of());
+        when(learningProfileRepository.countTeacherStudentPrioritySkills(eq(companyId), eq(teacher.getId()), any(LocalDateTime.class)))
                 .thenReturn(List.of());
 
         TeacherDashboardDTO result = service.build(teacher, companyId);
@@ -111,7 +125,9 @@ class TeacherDashboardServiceTest {
         assertEquals(0L, result.getTotalQuestions());
         assertEquals(LanguageLevel.values().length, result.getStudentsByCurrentLevel().size());
         assertTrue(result.getStudentsByCurrentLevel().values().stream().allMatch(total -> total == 0L));
-        assertTrue(result.getCertificationInterests().isEmpty());
+        assertTrue(result.getLearningGoals().values().stream().allMatch(total -> total == 0L));
+        assertEquals(LanguageSkill.values().length, result.getPrioritySkills().size());
+        assertTrue(result.getPrioritySkills().values().stream().allMatch(total -> total == 0L));
     }
 
     private record TeacherClassSummary(Long total, Long active) implements CourseClassRepository.TeacherClassSummary {
@@ -125,9 +141,13 @@ class TeacherDashboardServiceTest {
         public Long getInstitution() { return institution; }
     }
 
-    private record CertificationCount(Certification certification, Long total)
-            implements LearningProfileRepository.CertificationCount {
-        public Certification getCertification() { return certification; }
+    private record SkillCount(LanguageSkill skill, Long total) implements LearningProfileRepository.SkillCount {
+        public LanguageSkill getSkill() { return skill; }
+        public Long getTotal() { return total; }
+    }
+
+    private record GoalCount(LearningGoal goal, Long total) implements LearningProfileRepository.GoalCount {
+        public LearningGoal getGoal() { return goal; }
         public Long getTotal() { return total; }
     }
 

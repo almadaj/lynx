@@ -1,8 +1,9 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.TeacherDashboardDTO;
-import com.schoolar.lynx.domain.enums.Certification;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
+import com.schoolar.lynx.domain.enums.LanguageSkill;
+import com.schoolar.lynx.domain.enums.LearningGoal;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.repository.CourseClassRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,8 +48,11 @@ public class TeacherDashboardService {
                 .studentsByCurrentLevel(toLevelMap(
                         learningProfileRepository.countTeacherStudentsByCurrentLevel(companyId, teacherId, now)
                 ))
-                .certificationInterests(toCertificationMap(
-                        learningProfileRepository.countTeacherStudentCertificationInterests(companyId, teacherId, now)
+                .learningGoals(toGoalMap(
+                        learningProfileRepository.countTeacherStudentLearningGoals(companyId, teacherId, now)
+                ))
+                .prioritySkills(toSkillMap(
+                        learningProfileRepository.countTeacherStudentPrioritySkills(companyId, teacherId, now)
                 ))
                 .build();
     }
@@ -63,9 +66,21 @@ public class TeacherDashboardService {
         return result;
     }
 
-    private Map<Certification, Long> toCertificationMap(List<LearningProfileRepository.CertificationCount> counts) {
-        Map<Certification, Long> result = new LinkedHashMap<>();
-        counts.forEach(count -> result.put(count.getCertification(), count.getTotal()));
+    private Map<LearningGoal, Long> toGoalMap(List<LearningProfileRepository.GoalCount> counts) {
+        Map<LearningGoal, Long> result = new EnumMap<>(LearningGoal.class);
+        for (LearningGoal goal : LearningGoal.values()) {
+            result.put(goal, 0L);
+        }
+        counts.forEach(count -> result.put(count.getGoal(), count.getTotal()));
+        return result;
+    }
+
+    private Map<LanguageSkill, Long> toSkillMap(List<LearningProfileRepository.SkillCount> counts) {
+        Map<LanguageSkill, Long> result = new EnumMap<>(LanguageSkill.class);
+        for (LanguageSkill skill : LanguageSkill.values()) {
+            result.put(skill, 0L);
+        }
+        counts.forEach(count -> result.put(count.getSkill(), count.getTotal()));
         return result;
     }
 }

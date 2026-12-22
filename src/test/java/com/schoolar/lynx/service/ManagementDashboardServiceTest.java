@@ -1,8 +1,8 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.ManagementDashboardDTO;
-import com.schoolar.lynx.domain.enums.Certification;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
+import com.schoolar.lynx.domain.enums.LearningGoal;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.repository.CourseClassRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
@@ -70,9 +70,9 @@ class ManagementDashboardServiceTest {
                 new ProfileLevelCount(LanguageLevel.A2, 20L),
                 new ProfileLevelCount(LanguageLevel.B1, 15L)
         ));
-        when(learningProfileRepository.countStudentCertificationInterests(companyId)).thenReturn(List.of(
-                new CertificationCount(Certification.IELTS, 18L),
-                new CertificationCount(Certification.TOEFL, 9L)
+        when(learningProfileRepository.countStudentLearningGoals(companyId)).thenReturn(List.of(
+                new GoalCount(LearningGoal.PROFESSIONAL, 18L),
+                new GoalCount(LearningGoal.TRAVEL, 9L)
         ));
 
         ManagementDashboardDTO result = service.build(companyId, Role.PRINCIPAL);
@@ -95,9 +95,10 @@ class ManagementDashboardServiceTest {
         assertEquals(0L, result.getStudentsByCurrentLevel().get(LanguageLevel.A1));
         assertEquals(35L, result.getStudentsWithLearningProfile());
 
-        assertEquals(List.of(Certification.IELTS, Certification.TOEFL),
-                List.copyOf(result.getCertificationInterests().keySet()));
-        assertEquals(18L, result.getCertificationInterests().get(Certification.IELTS));
+        assertEquals(List.of(LearningGoal.values()), List.copyOf(result.getLearningGoals().keySet()));
+        assertEquals(18L, result.getLearningGoals().get(LearningGoal.PROFESSIONAL));
+        assertEquals(9L, result.getLearningGoals().get(LearningGoal.TRAVEL));
+        assertEquals(0L, result.getLearningGoals().get(LearningGoal.IMMIGRATION));
     }
 
     @Test
@@ -111,7 +112,7 @@ class ManagementDashboardServiceTest {
                 .thenReturn(0L);
         when(courseClassRepository.countActiveByLevel(eq(companyId), any(LocalDateTime.class))).thenReturn(List.of());
         when(learningProfileRepository.countStudentsByCurrentLevel(companyId)).thenReturn(List.of());
-        when(learningProfileRepository.countStudentCertificationInterests(companyId)).thenReturn(List.of());
+        when(learningProfileRepository.countStudentLearningGoals(companyId)).thenReturn(List.of());
 
         ManagementDashboardDTO result = service.build(companyId, Role.ADMIN);
 
@@ -122,7 +123,8 @@ class ManagementDashboardServiceTest {
         assertEquals(LanguageLevel.values().length, result.getActiveClassesByLevel().size());
         assertTrue(result.getActiveClassesByLevel().values().stream().allMatch(total -> total == 0L));
         assertEquals(0L, result.getStudentsWithLearningProfile());
-        assertTrue(result.getCertificationInterests().isEmpty());
+        assertEquals(LearningGoal.values().length, result.getLearningGoals().size());
+        assertTrue(result.getLearningGoals().values().stream().allMatch(total -> total == 0L));
     }
 
     @Test
@@ -134,7 +136,7 @@ class ManagementDashboardServiceTest {
         when(userCompanyRepository.countActiveMembersByRole(companyId)).thenReturn(List.of());
         when(courseClassRepository.countActiveByLevel(eq(companyId), any(LocalDateTime.class))).thenReturn(List.of());
         when(learningProfileRepository.countStudentsByCurrentLevel(companyId)).thenReturn(List.of());
-        when(learningProfileRepository.countStudentCertificationInterests(companyId)).thenReturn(List.of());
+        when(learningProfileRepository.countStudentLearningGoals(companyId)).thenReturn(List.of());
 
         ManagementDashboardDTO result = service.build(companyId, Role.PRINCIPAL);
 
@@ -164,9 +166,8 @@ class ManagementDashboardServiceTest {
         public Long getTotal() { return total; }
     }
 
-    private record CertificationCount(Certification certification, Long total)
-            implements LearningProfileRepository.CertificationCount {
-        public Certification getCertification() { return certification; }
+    private record GoalCount(LearningGoal goal, Long total) implements LearningProfileRepository.GoalCount {
+        public LearningGoal getGoal() { return goal; }
         public Long getTotal() { return total; }
     }
 }

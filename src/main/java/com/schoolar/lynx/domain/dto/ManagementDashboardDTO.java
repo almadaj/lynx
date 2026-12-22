@@ -1,7 +1,7 @@
 package com.schoolar.lynx.domain.dto;
 
-import com.schoolar.lynx.domain.enums.Certification;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
+import com.schoolar.lynx.domain.enums.LearningGoal;
 import com.schoolar.lynx.domain.enums.Role;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,6 +32,6 @@ public final class ManagementDashboardDTO implements DashboardDTO {
     private final Map<LanguageLevel, Long> studentsByCurrentLevel;
 
     private final long studentsWithLearningProfile;
-    // Apenas certificações com interesse, da mais para a menos procurada.
-    private final Map<Certification, Long> certificationInterests;
+    // Objetivos de aprendizagem dos alunos; todos presentes, em ordem, com zero quando não houver ocorrências.
+    private final Map<LearningGoal, Long> learningGoals;
 }
