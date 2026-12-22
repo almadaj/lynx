@@ -13,3 +13,14 @@ CREATE INDEX idx_course_class_student_course_class_id
 
 CREATE INDEX idx_course_class_student_student_id
     ON academico.course_class_student (student_id);
+
+-- Atende filtros por professor isolado e por professor dentro da instituição.
+CREATE INDEX idx_course_class_teacher_company
+    ON academico.course_class (teacher_id, company_id);
+
+-- Questões do autor e questões institucionais (privacy = 1) dentro da instituição.
+CREATE INDEX idx_question_company_author
+    ON academico.question (company_id, author_id);
+
+CREATE INDEX idx_question_company_privacy
+    ON academico.question (company_id, privacy);

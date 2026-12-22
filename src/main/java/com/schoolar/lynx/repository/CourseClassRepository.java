@@ -72,6 +72,20 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     """)
     List<LevelCount> countActiveByLevel(UUID companyId, LocalDateTime now);
 
+    @Query("""
+    SELECT COUNT(c) AS total,
+           COALESCE(SUM(CASE WHEN c.endDate IS NULL OR c.endDate >= :now THEN 1 ELSE 0 END), 0) AS active
+    FROM CourseClass c
+    WHERE c.company.id = :companyId
+      AND c.teacher.id = :teacherId
+    """)
+    TeacherClassSummary summarizeByCompanyIdAndTeacherId(UUID companyId, UUID teacherId, LocalDateTime now);
+
+    interface TeacherClassSummary {
+        Long getTotal();
+        Long getActive();
+    }
+
     interface ClassSummary {
         Long getTotal();
         Long getActive();

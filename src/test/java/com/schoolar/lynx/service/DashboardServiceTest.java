@@ -3,6 +3,7 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.DashboardDTO;
 import com.schoolar.lynx.domain.dto.ManagementDashboardDTO;
 import com.schoolar.lynx.domain.dto.StudentDashboardDTO;
+import com.schoolar.lynx.domain.dto.TeacherDashboardDTO;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.security.AuthenticatedUserService;
@@ -32,6 +33,9 @@ class DashboardServiceTest {
 
     @Mock
     private StudentDashboardService studentDashboardService;
+
+    @Mock
+    private TeacherDashboardService teacherDashboardService;
 
     @Mock
     private ManagementDashboardService managementDashboardService;
@@ -73,17 +77,19 @@ class DashboardServiceTest {
 
         assertSame(expected, result);
         assertEquals(role, result.getRole());
-        verifyNoInteractions(studentDashboardService);
+        verifyNoInteractions(studentDashboardService, teacherDashboardService);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = Role.class, names = "TEACHER")
-    void shouldRejectRolesWithoutDashboardYet(Role role) {
-        when(authorizationService.getUserRole(user.getId(), companyId)).thenReturn(role);
+    @Test
+    void shouldReturnTeacherDashboardWhenUserIsTeacherInCompany() {
+        TeacherDashboardDTO expected = TeacherDashboardDTO.builder().build();
+        when(authorizationService.getUserRole(user.getId(), companyId)).thenReturn(Role.TEACHER);
+        when(teacherDashboardService.build(user, companyId)).thenReturn(expected);
 
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.findMine(companyId));
+        DashboardDTO result = service.findMine(companyId);
 
-        assertEquals(HttpStatus.NOT_IMPLEMENTED, ex.getStatusCode());
+        assertSame(expected, result);
+        assertEquals(Role.TEACHER, result.getRole());
         verifyNoInteractions(studentDashboardService, managementDashboardService);
     }
 
@@ -95,6 +101,6 @@ class DashboardServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.findMine(companyId));
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
-        verifyNoInteractions(studentDashboardService, managementDashboardService);
+        verifyNoInteractions(studentDashboardService, teacherDashboardService, managementDashboardService);
     }
 }

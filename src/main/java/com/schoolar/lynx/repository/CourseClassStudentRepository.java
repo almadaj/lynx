@@ -20,4 +20,23 @@ public interface CourseClassStudentRepository extends JpaRepository<CourseClassS
       AND (c.endDate IS NULL OR c.endDate >= :now)
     """)
     long countEnrollmentsInActiveClasses(UUID companyId, LocalDateTime now);
+
+    // Aluno em mais de uma turma do professor conta uma vez; vínculos inativos com a instituição são ignorados.
+    @Query("""
+    SELECT COUNT(DISTINCT cs.student.id)
+    FROM CourseClassStudent cs
+    JOIN cs.courseClass c
+    WHERE c.company.id = :companyId
+      AND c.teacher.id = :teacherId
+      AND (c.endDate IS NULL OR c.endDate >= :now)
+      AND EXISTS (
+          SELECT 1
+          FROM UserCompany uc
+          WHERE uc.user = cs.student
+            AND uc.company.id = :companyId
+            AND uc.active = true
+            AND uc.role = com.schoolar.lynx.domain.enums.Role.STUDENT
+      )
+    """)
+    long countActiveStudentsOfTeacher(UUID companyId, UUID teacherId, LocalDateTime now);
 }
