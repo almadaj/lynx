@@ -1,9 +1,11 @@
 package com.schoolar.lynx.repository;
 
+import com.schoolar.lynx.domain.enums.LanguageLevel;
 import com.schoolar.lynx.domain.model.CourseClass;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,4 +49,52 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     List<CourseClass> findByCompanyIdWithStudents(UUID companyId);
 
     List<CourseClass> findByTeacherIdAndCompanyId(UUID teacherId, UUID companyId);
+
+    // Turma ativa: sem data de término ou com término ainda não alcançado.
+    @Query("""
+    SELECT COUNT(c) AS total,
+           COALESCE(SUM(CASE WHEN c.endDate IS NULL OR c.endDate >= :now THEN 1 ELSE 0 END), 0) AS active,
+           COALESCE(SUM(CASE WHEN (c.endDate IS NULL OR c.endDate >= :now) AND c.teacher IS NULL
+                             THEN 1 ELSE 0 END), 0) AS activeWithoutTeacher,
+           COALESCE(SUM(CASE WHEN c.endDate IS NULL OR c.endDate >= :now
+                             THEN c.maxStudents ELSE 0 END), 0) AS activeCapacity
+    FROM CourseClass c
+    WHERE c.company.id = :companyId
+    """)
+    ClassSummary summarizeByCompanyId(UUID companyId, LocalDateTime now);
+
+    @Query("""
+    SELECT c.level AS level, COUNT(c) AS total
+    FROM CourseClass c
+    WHERE c.company.id = :companyId
+      AND (c.endDate IS NULL OR c.endDate >= :now)
+    GROUP BY c.level
+    """)
+    List<LevelCount> countActiveByLevel(UUID companyId, LocalDateTime now);
+
+    @Query("""
+    SELECT COUNT(c) AS total,
+           COALESCE(SUM(CASE WHEN c.endDate IS NULL OR c.endDate >= :now THEN 1 ELSE 0 END), 0) AS active
+    FROM CourseClass c
+    WHERE c.company.id = :companyId
+      AND c.teacher.id = :teacherId
+    """)
+    TeacherClassSummary summarizeByCompanyIdAndTeacherId(UUID companyId, UUID teacherId, LocalDateTime now);
+
+    interface TeacherClassSummary {
+        Long getTotal();
+        Long getActive();
+    }
+
+    interface ClassSummary {
+        Long getTotal();
+        Long getActive();
+        Long getActiveWithoutTeacher();
+        Long getActiveCapacity();
+    }
+
+    interface LevelCount {
+        LanguageLevel getLevel();
+        Long getTotal();
+    }
 }

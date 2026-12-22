@@ -26,4 +26,20 @@ public interface QuestionRepository extends JpaRepository<Question, UUID>, JpaSp
         )
     """)
     Page<Question> findAllActive(@Param("search")String search, Pageable pageable);
+
+    // Questões do autor e institucionais (privacy = 1) de outros autores, sem sobreposição entre as contagens.
+    @Query("""
+    SELECT COALESCE(SUM(CASE WHEN q.author.id = :authorId THEN 1 ELSE 0 END), 0) AS own,
+           COALESCE(SUM(CASE WHEN q.author.id <> :authorId THEN 1 ELSE 0 END), 0) AS institution
+    FROM Question q
+    WHERE q.company.id = :companyId
+      AND q.deletedAt IS NULL
+      AND (q.author.id = :authorId OR q.privacy = 1)
+    """)
+    QuestionOwnershipCount countOwnAndInstitutionQuestions(UUID companyId, UUID authorId);
+
+    interface QuestionOwnershipCount {
+        Long getOwn();
+        Long getInstitution();
+    }
 }
