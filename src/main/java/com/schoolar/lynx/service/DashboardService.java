@@ -18,6 +18,7 @@ public class DashboardService {
     private final AuthenticatedUserService authUserService;
     private final CompanyAuthorizationService authorizationService;
     private final StudentDashboardService studentDashboardService;
+    private final ManagementDashboardService managementDashboardService;
 
     // A role é resolvida pelo vínculo do usuário autenticado com a empresa, nunca informada pelo cliente.
     @Transactional(readOnly = true)
@@ -27,7 +28,8 @@ public class DashboardService {
 
         return switch (role) {
             case STUDENT -> studentDashboardService.build(loggedUser);
-            case TEACHER, HEADTEACHER, PRINCIPAL, ADMIN -> throw new ResponseStatusException(
+            case HEADTEACHER, PRINCIPAL, ADMIN -> managementDashboardService.build(companyId, role);
+            case TEACHER -> throw new ResponseStatusException(
                     HttpStatus.NOT_IMPLEMENTED,
                     "Dashboard ainda não disponível para este perfil"
             );
