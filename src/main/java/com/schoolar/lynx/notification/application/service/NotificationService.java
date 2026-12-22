@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -22,23 +23,25 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 @AllArgsConstructor
 public class NotificationService {
+    private static final long SSE_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
+
     private final NotificationUserRepository notificationUserRepository;
     private final AuthenticatedUserService authenticatedUserService;
 
     private final Map<UUID, List<SseEmitter>> clients = new ConcurrentHashMap<>();
 
     public SseEmitter subscribe() {
-        User user = authenticatedUserService.get();
-        SseEmitter emitter = new SseEmitter(0L);
+        UUID userId = authenticatedUserService.getId();
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
 
         clients.computeIfAbsent(
-                user.getId(),
+                userId,
                 id -> new CopyOnWriteArrayList<>()
         ).add(emitter);
 
-        emitter.onCompletion(() -> removeClient(user.getId(), emitter));
-        emitter.onTimeout(() -> removeClient(user.getId(), emitter));
-        emitter.onError(error -> removeClient(user.getId(), emitter));
+        emitter.onCompletion(() -> removeClient(userId, emitter));
+        emitter.onTimeout(() -> removeClient(userId, emitter));
+        emitter.onError(error -> removeClient(userId, emitter));
 
         try {
             emitter.send(
@@ -47,7 +50,7 @@ public class NotificationService {
                             .data("Conexão SSE estabelecida")
             );
         } catch (IOException e) {
-            removeClient(user.getId(), emitter);
+            removeClient(userId, emitter);
             emitter.completeWithError(e);
         }
 
