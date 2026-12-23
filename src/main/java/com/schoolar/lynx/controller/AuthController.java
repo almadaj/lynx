@@ -20,7 +20,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<Void> login(
-            @RequestBody LoginRequestDTO dto,
+            @Valid @RequestBody LoginRequestDTO dto,
             HttpServletResponse response
     ) {
         authService.login(dto, response);

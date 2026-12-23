@@ -6,6 +6,7 @@ import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
+import com.schoolar.lynx.security.LoginAttemptService;
 import com.schoolar.lynx.security.UserDetailsImpl;
 import com.schoolar.lynx.storage.StorageService;
 import jakarta.servlet.http.Cookie;
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -34,19 +36,38 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserCompanyRepository userCompanyRepository;
     private final StorageService storageService;
+    private final LoginAttemptService loginAttemptService;
 
     @Value("${jwt.token.secure}")
     private Boolean jwtTokenSecure;
 
-    public void login(LoginRequestDTO dto, HttpServletResponse response) {
-        User user = userRepository.findByEmail(dto.getEmail())
-                .orElseThrow(() -> new RuntimeException("Credenciais inválidas"));
+    /**
+     * Hash usado quando o e-mail não existe, para que a resposta leve o mesmo tempo
+     * de uma senha errada e não revele quais e-mails estão cadastrados.
+     */
+    private String dummyPasswordHash;
 
-        if (!passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Credenciais inválidas");
+    public void login(LoginRequestDTO dto, HttpServletResponse response) {
+        loginAttemptService.checkBlocked(dto.getEmail());
+
+        User user = userRepository.findByEmail(dto.getEmail()).orElse(null);
+        String passwordHash = user != null ? user.getPassword() : getDummyPasswordHash();
+        boolean passwordMatches = passwordEncoder.matches(dto.getPassword(), passwordHash);
+
+        if (user == null || !passwordMatches) {
+            loginAttemptService.recordFailure(dto.getEmail());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas");
         }
 
+        loginAttemptService.reset(dto.getEmail());
         issueCredentials(user, response);
+    }
+
+    private String getDummyPasswordHash() {
+        if (dummyPasswordHash == null) {
+            dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        }
+        return dummyPasswordHash;
     }
 
     /**
