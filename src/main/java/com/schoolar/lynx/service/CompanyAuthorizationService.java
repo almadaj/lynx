@@ -21,18 +21,15 @@ public class CompanyAuthorizationService {
     public Role getRole(UUID companyId) {
         User user = authenticatedUserService.get();
 
-        return userCompanyRepository
-                .findByUserIdAndCompanyId(user.getId(), companyId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.FORBIDDEN,
-                        "Usuário não pertence à empresa."
-                ))
-                .getRole();
+        return getUserRole(user.getId(), companyId);
     }
 
+    /**
+     * Considera apenas vínculos ativos: membro desativado na empresa não tem papel nela.
+     */
     public Role getUserRole(UUID userId, UUID companyId) {
         return userCompanyRepository
-                .findByUserIdAndCompanyId(userId, companyId)
+                .findByUserIdAndCompanyIdAndActiveTrue(userId, companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
                         "Usuário não pertence à empresa."

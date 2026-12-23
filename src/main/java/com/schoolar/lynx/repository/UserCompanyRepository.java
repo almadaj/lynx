@@ -16,6 +16,7 @@ public interface UserCompanyRepository extends JpaRepository<UserCompany, UUID> 
     @EntityGraph(attributePaths = "company")
     List<UserCompany> findAllByUserId(UUID userId);
     Optional<UserCompany> findByUserIdAndCompanyId(UUID userId, UUID companyId);
+    Optional<UserCompany> findByUserIdAndCompanyIdAndActiveTrue(UUID userId, UUID companyId);
     @EntityGraph(attributePaths = {"user", "company"})
     List<UserCompany> findAllByCompanyIdAndActiveTrueAndRoleIn(UUID companyId, Collection<Role> roles);
     Optional<UserCompany> findByIdAndCompanyId(UUID userCompanyId, UUID companyId);

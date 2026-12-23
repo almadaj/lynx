@@ -186,7 +186,6 @@ public class CourseClassService {
         courseRepository.deleteById(id);
     }
 
-    //TODO: refact
     @Transactional(readOnly = true)
     public List<CourseClassSummaryDTO> findMyCourseClasses() {
         User loggedUser = authenticatedUserService.get();
