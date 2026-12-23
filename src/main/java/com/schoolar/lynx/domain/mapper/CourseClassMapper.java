@@ -1,18 +1,14 @@
 package com.schoolar.lynx.domain.mapper;
 
-import com.schoolar.lynx.domain.dto.CourseClassResponseDTO;
-import com.schoolar.lynx.domain.dto.StudentSummaryDTO;
-import com.schoolar.lynx.domain.dto.UserResponseDTO;
+import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
+import com.schoolar.lynx.domain.dto.TeacherSummaryDTO;
 import com.schoolar.lynx.domain.model.CourseClass;
-import com.schoolar.lynx.service.UserService;
-
-import java.util.List;
-import java.util.UUID;
+import com.schoolar.lynx.domain.model.User;
 
 public class CourseClassMapper {
-    public static CourseClassResponseDTO toDTO(CourseClass courseClass) {
-        CourseClassResponseDTO dto = new CourseClassResponseDTO();
 
+    public static CourseClassSummaryDTO toSummaryDTO(CourseClass courseClass, long studentCount) {
+        CourseClassSummaryDTO dto = new CourseClassSummaryDTO();
         dto.setId(courseClass.getId());
         dto.setName(courseClass.getName());
         dto.setLevel(courseClass.getLevel());
@@ -23,15 +19,17 @@ public class CourseClassMapper {
         dto.setEndDate(courseClass.getEndDate());
         dto.setCreatedAt(courseClass.getCreatedAt());
         dto.setUpdatedAt(courseClass.getUpdatedAt());
-        dto.setTeacher(UserMapper.toResponseDTO(courseClass.getTeacher()));
+        dto.setTeacher(toTeacherSummaryDTO(courseClass.getTeacher()));
+        dto.setStudentCount(studentCount);
+        return dto;
+    }
 
-        List<StudentSummaryDTO> students =
-                courseClass.getStudents()
-                        .stream()
-                        .map(cs -> StudentMapper.toSummaryDTO(cs.getStudent()))
-                        .toList();
+    private static TeacherSummaryDTO toTeacherSummaryDTO(User teacher) {
+        if (teacher == null) return null;
 
-        dto.setStudents(students);
+        TeacherSummaryDTO dto = new TeacherSummaryDTO();
+        dto.setId(teacher.getId());
+        dto.setName(teacher.getName());
         return dto;
     }
 }

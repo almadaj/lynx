@@ -5,11 +5,21 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface CourseClassStudentRepository extends JpaRepository<CourseClassStudent, UUID> {
     boolean existsByCourseClassIdAndStudentId(UUID courseClassId, UUID studentId);
+
+    @Query("""
+    SELECT cs.courseClass.id AS courseClassId, COUNT(cs) AS total
+    FROM CourseClassStudent cs
+    WHERE cs.courseClass.id IN :courseClassIds
+    GROUP BY cs.courseClass.id
+    """)
+    List<StudentCount> countStudentsByCourseClassIds(Collection<UUID> courseClassIds);
     Optional<CourseClassStudent> findByCourseClassIdAndStudentId(UUID classId, UUID studentId);
 
     @Query("""
@@ -39,4 +49,9 @@ public interface CourseClassStudentRepository extends JpaRepository<CourseClassS
       )
     """)
     long countActiveStudentsOfTeacher(UUID companyId, UUID teacherId, LocalDateTime now);
+
+    interface StudentCount {
+        UUID getCourseClassId();
+        Long getTotal();
+    }
 }

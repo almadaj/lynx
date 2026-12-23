@@ -2,6 +2,7 @@ package com.schoolar.lynx.controller;
 
 import com.schoolar.lynx.domain.dto.CourseClassCreateDTO;
 import com.schoolar.lynx.domain.dto.CourseClassResponseDTO;
+import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
 import com.schoolar.lynx.domain.dto.CourseClassUpdateDTO;
 import com.schoolar.lynx.domain.dto.StudentDTO;
 import com.schoolar.lynx.service.CourseClassService;
@@ -41,12 +42,12 @@ public class CourseClassController {
     }
 
     @GetMapping("/my")
-    public List<CourseClassResponseDTO> getMyClassCourses(){
+    public List<CourseClassSummaryDTO> getMyClassCourses(){
        return service.findMyCourseClasses();
     }
 
     @GetMapping("/company/{companyId}")
-    public List<CourseClassResponseDTO> getCoursesByCompanyId(@PathVariable UUID companyId){
+    public List<CourseClassSummaryDTO> getCoursesByCompanyId(@PathVariable UUID companyId){
         return service.findCoursesByCompany(companyId);
     }
 

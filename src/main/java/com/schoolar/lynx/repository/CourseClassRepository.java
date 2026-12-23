@@ -26,8 +26,6 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     FROM CourseClassStudent cs
     JOIN cs.courseClass c
     LEFT JOIN FETCH c.teacher
-    LEFT JOIN FETCH c.students s
-    LEFT JOIN FETCH s.student
     WHERE cs.student.id = :studentId
     """)
     List<CourseClass> findClassesByStudentId(UUID studentId);
@@ -43,21 +41,17 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     List<CourseClass> findByTeacherIdWithStudents(UUID teacherId);
 
     @Query("""
-    SELECT DISTINCT c
+    SELECT c
     FROM CourseClass c
     LEFT JOIN FETCH c.teacher
-    LEFT JOIN FETCH c.students cs
-    LEFT JOIN FETCH cs.student
     WHERE c.company.id = :companyId
     """)
-    List<CourseClass> findByCompanyIdWithStudents(UUID companyId);
+    List<CourseClass> findByCompanyIdWithTeacher(UUID companyId);
 
     @Query("""
-    SELECT DISTINCT c
+    SELECT c
     FROM CourseClass c
     LEFT JOIN FETCH c.teacher
-    LEFT JOIN FETCH c.students cs
-    LEFT JOIN FETCH cs.student
     WHERE c.teacher.id = :teacherId
       AND c.company.id = :companyId
     """)
