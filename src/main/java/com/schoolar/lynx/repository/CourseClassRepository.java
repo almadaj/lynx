@@ -14,6 +14,7 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     @Query("""
     SELECT c
     FROM CourseClass c
+    LEFT JOIN FETCH c.teacher
     LEFT JOIN FETCH c.students s
     LEFT JOIN FETCH s.student
     WHERE c.id = :id
@@ -24,6 +25,7 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     SELECT DISTINCT c
     FROM CourseClassStudent cs
     JOIN cs.courseClass c
+    LEFT JOIN FETCH c.teacher
     LEFT JOIN FETCH c.students s
     LEFT JOIN FETCH s.student
     WHERE cs.student.id = :studentId
@@ -33,6 +35,7 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     @Query("""
     SELECT DISTINCT c
     FROM CourseClass c
+    LEFT JOIN FETCH c.teacher
     LEFT JOIN FETCH c.students s
     LEFT JOIN FETCH s.student
     WHERE c.teacher.id = :teacherId
@@ -42,12 +45,22 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     @Query("""
     SELECT DISTINCT c
     FROM CourseClass c
+    LEFT JOIN FETCH c.teacher
     LEFT JOIN FETCH c.students cs
     LEFT JOIN FETCH cs.student
     WHERE c.company.id = :companyId
     """)
     List<CourseClass> findByCompanyIdWithStudents(UUID companyId);
 
+    @Query("""
+    SELECT DISTINCT c
+    FROM CourseClass c
+    LEFT JOIN FETCH c.teacher
+    LEFT JOIN FETCH c.students cs
+    LEFT JOIN FETCH cs.student
+    WHERE c.teacher.id = :teacherId
+      AND c.company.id = :companyId
+    """)
     List<CourseClass> findByTeacherIdAndCompanyId(UUID teacherId, UUID companyId);
 
     // Turma ativa: sem data de término ou com término ainda não alcançado.

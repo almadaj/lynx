@@ -21,6 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,6 +48,9 @@ class UserServiceTest {
 
     @Mock
     private AuthService authService;
+
+    @Mock
+    private UserCompanyService userCompanyService;
 
     @Mock
     private HttpServletResponse response;
@@ -271,5 +275,21 @@ class UserServiceTest {
         service.updateOwnInfo(dto, response);
 
         verifyNoInteractions(refreshTokenService, authService, passwordEncoder);
+    }
+
+    @Test
+    void getOwnInfoShouldResolveProfilePhotoUrlWithoutChangingTheEntity() {
+        user.setProfilePhoto("profile-photos/john.png");
+
+        when(authenticatedUserService.get()).thenReturn(user);
+        when(repository.findById(userId)).thenReturn(Optional.of(user));
+        when(storageService.getUrl("profile-photos/john.png"))
+                .thenReturn("https://storage.example/signed-url");
+        when(userCompanyService.getMyCompaniesAndRoles()).thenReturn(List.of());
+
+        UserResponseDTO response = service.getOwnInfo();
+
+        assertEquals("https://storage.example/signed-url", response.getProfilePhoto());
+        assertEquals("profile-photos/john.png", user.getProfilePhoto());
     }
 }

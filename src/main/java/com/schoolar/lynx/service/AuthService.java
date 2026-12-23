@@ -21,6 +21,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
@@ -40,6 +41,9 @@ public class AuthService {
 
     @Value("${jwt.token.secure}")
     private Boolean jwtTokenSecure;
+
+    @Value("${jwt.expiration}")
+    private Long jwtExpirationMs;
 
     /**
      * Hash usado quando o e-mail não existe, para que a resposta leve o mesmo tempo
@@ -81,6 +85,7 @@ public class AuthService {
         addRefreshTokenCookie(response, refreshToken);
     }
 
+    @Transactional(readOnly = true)
     public void refresh(
             HttpServletRequest request,
             HttpServletResponse response
@@ -112,6 +117,7 @@ public class AuthService {
         issueCredentials(user, response);
     }
 
+    @Transactional(readOnly = true)
     public AuthUserDTO me() {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
@@ -205,7 +211,7 @@ public class AuthService {
                 .secure(jwtTokenSecure)
                 .sameSite("None")
                 .path("/")
-                .maxAge(Duration.ofMinutes(15))
+                .maxAge(Duration.ofMillis(jwtExpirationMs))
                 .build();
 
         response.addHeader(

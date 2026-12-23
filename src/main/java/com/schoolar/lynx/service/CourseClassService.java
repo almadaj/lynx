@@ -76,6 +76,7 @@ public class CourseClassService {
         return MapperUtil.parseObject(finalDto, CourseClassResponseDTO.class);
     }
 
+    @Transactional(readOnly = true)
     public CourseClassResponseDTO findById(UUID id){
         authenticatedUserService.get();
 
@@ -181,6 +182,7 @@ public class CourseClassService {
     }
 
     //TODO: refact
+    @Transactional(readOnly = true)
     public List<CourseClassResponseDTO> findMyCourseClasses() {
         User loggedUser = authenticatedUserService.get();
 
@@ -218,6 +220,7 @@ public class CourseClassService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<CourseClassResponseDTO> findCoursesByCompany(UUID companyId){
         authorizationService.require(Role.TEACHER, companyId);
 

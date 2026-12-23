@@ -17,7 +17,7 @@ import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.StorageService;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,6 +41,7 @@ public class UserCompanyService {
     private final AccessCodeRepository accessCodeRepository;
     private final UserJoinedCompanyProducer userJoinedCompanyProducer;
 
+    @Transactional(readOnly = true)
     public List<UserCompanyResponse> getMyCompaniesAndRoles() {
         User loggedUser = authUserService.get();
 
@@ -341,6 +342,7 @@ public class UserCompanyService {
         return userCompanyMapper.toResponse(saved);
     }
 
+    @Transactional(readOnly = true)
     public UserResponseDTO getMemberById(UUID companyId, UUID userCompanyId) {
 
         UserCompany userCompany = userCompanyRepository
@@ -359,13 +361,11 @@ public class UserCompanyService {
             );
         }
 
-        if (user.getProfilePhoto() != null) {
-            user.setProfilePhoto(
-                    storageService.getUrl(user.getProfilePhoto())
-            );
-        }
-
         UserResponseDTO dto = UserMapper.toResponseDTO(user);
+
+        if (user.getProfilePhoto() != null) {
+            dto.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
+        }
 
         dto.setCompanies(List.of(
                 new UserCompanyResponse(

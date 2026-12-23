@@ -78,6 +78,7 @@ public class NotificationService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public NotificationResponse findNotificationById(UUID notificationId){
         User loggedUser = authenticatedUserService.get();
         UUID userId = loggedUser.getId();

@@ -109,6 +109,7 @@ class AuthServiceTest {
     @Test
     void shouldIssueCredentialsAndResetAttemptsOnSuccess() {
         ReflectionTestUtils.setField(authService, "jwtTokenSecure", true);
+        ReflectionTestUtils.setField(authService, "jwtExpirationMs", 900_000L);
         User user = user();
         when(userRepository.findByEmail("user@lynx.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
@@ -121,5 +122,23 @@ class AuthServiceTest {
         verify(loginAttemptService).reset("user@lynx.com");
         verify(loginAttemptService, never()).recordFailure(anyString());
         assertEquals(2, response.getHeaders("Set-Cookie").size());
+    }
+
+    @Test
+    void accessTokenCookieShouldExpireTogetherWithTheJwt() {
+        ReflectionTestUtils.setField(authService, "jwtTokenSecure", true);
+        ReflectionTestUtils.setField(authService, "jwtExpirationMs", 900_000L);
+        User user = user();
+        when(jwtService.generateToken(user)).thenReturn("access");
+        when(refreshTokenService.create(user)).thenReturn("refresh");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authService.issueCredentials(user, response);
+
+        String accessCookie = response.getHeaders("Set-Cookie").stream()
+                .filter(header -> header.startsWith("access_token="))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(accessCookie.contains("Max-Age=900;"), accessCookie);
     }
 }
