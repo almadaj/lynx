@@ -47,4 +47,21 @@ public class CompanyAuthorizationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente");
         }
     }
+
+    /**
+     * Exige que o usuário autenticado tenha o papel mínimo em pelo menos uma empresa ativa.
+     * Usado em operações que não pertencem a uma empresa específica.
+     */
+    public void requireInAnyCompany(Role minimumRole) {
+        User user = authenticatedUserService.get();
+
+        boolean allowed = userCompanyRepository
+                .findAllByUserIdAndActiveTrue(user.getId())
+                .stream()
+                .anyMatch(uc -> uc.getRole().hasPermission(minimumRole));
+
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente");
+        }
+    }
 }

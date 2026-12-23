@@ -77,7 +77,7 @@ public class QuestionController {
     }
 
     @PostMapping("/classify")
-    public ResponseEntity<ClassifyQuestionResponseDTO> classify(@RequestBody ClassifyQuestionRequestDTO question){
+    public ResponseEntity<ClassifyQuestionResponseDTO> classify(@Valid @RequestBody ClassifyQuestionRequestDTO question){
         return ResponseEntity.ok(classificationService.classify(question));
     }
 
