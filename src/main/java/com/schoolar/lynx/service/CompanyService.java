@@ -307,6 +307,8 @@ public class CompanyService {
 
     @Transactional(readOnly = true)
     public List<UserResponseDTO> getTeachersBySchoolId(UUID companyId) {
+        authorizationService.require(Role.STUDENT, companyId);
+
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -355,6 +357,8 @@ public class CompanyService {
 
     @Transactional(readOnly = true)
     public List<UserResponseDTO> getStudentsBySchoolId(UUID companyId) {
+        authorizationService.require(Role.STUDENT, companyId);
+
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

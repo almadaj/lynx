@@ -21,6 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -29,8 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -176,5 +177,29 @@ class CompanyServiceTest {
         assertEquals(1, response.size());
         assertEquals("https://storage.example/signed-url", response.get(0).getProfilePhoto());
         assertEquals("profile-photos/teacher.png", teacher.getProfilePhoto());
+    }
+
+    @Test
+    void getTeachersShouldRejectUserOutsideTheCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário não pertence à empresa."))
+                .when(authorizationService).require(Role.STUDENT, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.getTeachersBySchoolId(companyId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, userCompanyRepository);
+    }
+
+    @Test
+    void getStudentsShouldRejectUserOutsideTheCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário não pertence à empresa."))
+                .when(authorizationService).require(Role.STUDENT, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.getStudentsBySchoolId(companyId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, userCompanyRepository);
     }
 }
