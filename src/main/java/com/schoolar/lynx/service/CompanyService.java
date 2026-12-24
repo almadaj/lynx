@@ -154,11 +154,12 @@ public class CompanyService {
         dto.setActive(company.isActive());
 
         if (company.getPrincipalTeacher() != null) {
-            dto.setPrincipalTeacher(dto.getPrincipalTeacher());
+            dto.setPrincipalTeacher(toPrincipalTeacherDTO(company.getPrincipalTeacher()));
         }
         return dto;
     }
 
+    @Transactional(readOnly = true)
     public CompanyResponseDTO findById(UUID id) {
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -174,7 +175,6 @@ public class CompanyService {
         }
 
         CompanyResponseDTO dto = new CompanyResponseDTO();
-        User principalTeacher = company.getPrincipalTeacher();
 
         dto.setId(company.getId());
         dto.setPublicName(company.getPublicName());
@@ -187,14 +187,7 @@ public class CompanyService {
         dto.setActive(company.isActive());
 
         if (company.getPrincipalTeacher() != null) {
-            UserResponseDTO teacherDTO = new UserResponseDTO();
-            teacherDTO.setId(principalTeacher.getId());
-            teacherDTO.setName(principalTeacher.getName());
-            teacherDTO.setEmail(principalTeacher.getEmail());
-            teacherDTO.setBirth(principalTeacher.getBirth());
-            teacherDTO.setActive(principalTeacher.isActive());
-
-            dto.setPrincipalTeacher(teacherDTO);
+            dto.setPrincipalTeacher(toPrincipalTeacherDTO(company.getPrincipalTeacher()));
         }
 
         List<CompanySocialNetworkResponseDTO> socials =
@@ -312,7 +305,10 @@ public class CompanyService {
         return savedCompany;
     }
 
+    @Transactional(readOnly = true)
     public List<UserResponseDTO> getTeachersBySchoolId(UUID companyId) {
+        authorizationService.require(Role.STUDENT, companyId);
+
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -337,11 +333,11 @@ public class CompanyService {
 
                     User user = uc.getUser();
 
-                    if (user.getProfilePhoto() != null) {
-                        user.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
-                    }
-
                     UserResponseDTO dto = UserMapper.toResponseDTO(user);
+
+                    if (user.getProfilePhoto() != null) {
+                        dto.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
+                    }
 
                     dto.setCompanies(List.of(
                             new UserCompanyResponse(
@@ -359,7 +355,10 @@ public class CompanyService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<UserResponseDTO> getStudentsBySchoolId(UUID companyId) {
+        authorizationService.require(Role.STUDENT, companyId);
+
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -384,11 +383,11 @@ public class CompanyService {
 
                     User user = uc.getUser();
 
-                    if (user.getProfilePhoto() != null) {
-                        user.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
-                    }
-
                     UserResponseDTO dto = UserMapper.toResponseDTO(user);
+
+                    if (user.getProfilePhoto() != null) {
+                        dto.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
+                    }
 
                     dto.setCompanies(List.of(
                             new UserCompanyResponse(
@@ -404,5 +403,15 @@ public class CompanyService {
                     return dto;
                 })
                 .toList();
+    }
+
+    private UserResponseDTO toPrincipalTeacherDTO(User principalTeacher) {
+        UserResponseDTO teacherDTO = new UserResponseDTO();
+        teacherDTO.setId(principalTeacher.getId());
+        teacherDTO.setName(principalTeacher.getName());
+        teacherDTO.setEmail(principalTeacher.getEmail());
+        teacherDTO.setBirth(principalTeacher.getBirth());
+        teacherDTO.setActive(principalTeacher.isActive());
+        return teacherDTO;
     }
 }

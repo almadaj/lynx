@@ -2,6 +2,13 @@ package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.CompanyResponseDTO;
 import com.schoolar.lynx.domain.dto.RegisterCompanyDTO;
+import com.schoolar.lynx.domain.dto.UpdateCompanyDTO;
+import com.schoolar.lynx.domain.dto.UserResponseDTO;
+import com.schoolar.lynx.domain.enums.Role;
+import com.schoolar.lynx.domain.model.UserCompany;
+import com.schoolar.lynx.repository.UserCompanyRepository;
+import com.schoolar.lynx.security.AuthenticatedUserService;
+import com.schoolar.lynx.storage.StorageService;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.repository.CompanyRepository;
@@ -14,15 +21,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +44,18 @@ class CompanyServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private AuthenticatedUserService authUserService;
+
+    @Mock
+    private CompanyAuthorizationService authorizationService;
+
+    @Mock
+    private UserCompanyRepository userCompanyRepository;
+
+    @Mock
+    private StorageService storageService;
 
     @InjectMocks
     private CompanyService service;
@@ -108,6 +129,77 @@ class CompanyServiceTest {
         );
     }
 
+    @Test
+    void shouldReturnPrincipalTeacherAfterUpdate() {
+        principal.setName("Principal Teacher");
+        principal.setEmail("principal@email.com");
+        company.setActive(true);
+
+        when(authUserService.get()).thenReturn(principal);
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(authorizationService.getUserRole(principalId, companyId)).thenReturn(Role.PRINCIPAL);
+
+        UpdateCompanyDTO dto = new UpdateCompanyDTO();
+        dto.setPublicName("Renamed School");
+
+        CompanyResponseDTO response = service.update(companyId, dto);
+
+        assertEquals("Renamed School", response.getPublicName());
+        assertNotNull(response.getPrincipalTeacher());
+        assertEquals(principalId, response.getPrincipalTeacher().getId());
+        assertEquals("Principal Teacher", response.getPrincipalTeacher().getName());
+    }
+
+    @Test
+    void shouldResolveProfilePhotoUrlWithoutChangingTheEntity() {
+        company.setActive(true);
+
+        User teacher = new User();
+        teacher.setId(UUID.randomUUID());
+        teacher.setActive(true);
+        teacher.setProfilePhoto("profile-photos/teacher.png");
+
+        UserCompany membership = new UserCompany();
+        membership.setId(UUID.randomUUID());
+        membership.setUser(teacher);
+        membership.setCompany(company);
+        membership.setRole(Role.TEACHER);
+        membership.setActive(true);
+
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(userCompanyRepository.findAllByCompanyIdAndActiveTrueAndRoleIn(eq(companyId), anyCollection()))
+                .thenReturn(List.of(membership));
+        when(storageService.getUrl("profile-photos/teacher.png"))
+                .thenReturn("https://storage.example/signed-url");
+
+        List<UserResponseDTO> response = service.getTeachersBySchoolId(companyId);
+
+        assertEquals(1, response.size());
+        assertEquals("https://storage.example/signed-url", response.get(0).getProfilePhoto());
+        assertEquals("profile-photos/teacher.png", teacher.getProfilePhoto());
+    }
+
+    @Test
+    void getTeachersShouldRejectUserOutsideTheCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário não pertence à empresa."))
+                .when(authorizationService).require(Role.STUDENT, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.getTeachersBySchoolId(companyId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, userCompanyRepository);
+    }
+
+    @Test
+    void getStudentsShouldRejectUserOutsideTheCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário não pertence à empresa."))
+                .when(authorizationService).require(Role.STUDENT, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.getStudentsBySchoolId(companyId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, userCompanyRepository);
+    }
 }
-
-

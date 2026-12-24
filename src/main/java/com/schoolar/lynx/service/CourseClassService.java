@@ -11,6 +11,7 @@ import com.schoolar.lynx.domain.event.courseClass.ClassCreatedEvent;
 import com.schoolar.lynx.notification.messaging.producer.ClassCreatedProducer;
 import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.CourseClassRepository;
+import com.schoolar.lynx.repository.CourseClassStudentRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.utils.MapperUtil;
@@ -22,13 +23,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class CourseClassService {
     private final CourseClassRepository courseRepository;
+    private final CourseClassStudentRepository courseClassStudentRepository;
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final AuthenticatedUserService authenticatedUserService;
@@ -76,14 +81,15 @@ public class CourseClassService {
         return MapperUtil.parseObject(finalDto, CourseClassResponseDTO.class);
     }
 
+    @Transactional(readOnly = true)
     public CourseClassResponseDTO findById(UUID id){
-        authenticatedUserService.get();
-
         CourseClass course = courseRepository.findByIdWithStudents(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Turma não encontrada"
                 ));
+
+        requireCourseClassAccess(course);
 
         if (course.getEndDate() != null &&
                 course.getEndDate().isBefore(LocalDateTime.now())) {
@@ -180,8 +186,8 @@ public class CourseClassService {
         courseRepository.deleteById(id);
     }
 
-    //TODO: refact
-    public List<CourseClassResponseDTO> findMyCourseClasses() {
+    @Transactional(readOnly = true)
+    public List<CourseClassSummaryDTO> findMyCourseClasses() {
         User loggedUser = authenticatedUserService.get();
 
         List<UserCompanyResponse> companies =
@@ -205,36 +211,32 @@ public class CourseClassService {
                 );
 
                 case Role.HEADTEACHER, Role.ADMIN, Role.PRINCIPAL -> classes.addAll(
-                        courseRepository.findByCompanyIdWithStudents(
+                        courseRepository.findByCompanyIdWithTeacher(
                                 company.getCompanyId()
                         )
                 );
             }
         }
 
-        return classes.stream()
-                .distinct()
-                .map(CourseClassMapper::toDTO)
-                .toList();
+        return toSummaries(classes);
     }
 
-    public List<CourseClassResponseDTO> findCoursesByCompany(UUID companyId){
+    @Transactional(readOnly = true)
+    public List<CourseClassSummaryDTO> findCoursesByCompany(UUID companyId){
         authorizationService.require(Role.TEACHER, companyId);
 
-        List<CourseClass> classes;
-        classes = courseRepository.findByCompanyIdWithStudents(companyId);
-        return classes.stream()
-                .map(CourseClassMapper::toDTO)
-                .toList();
+        return toSummaries(courseRepository.findByCompanyIdWithTeacher(companyId));
     }
 
+    @Transactional(readOnly = true)
     public List<StudentDTO> findStudentsByCourseClass(UUID id){
-        authenticatedUserService.get();
         CourseClass course = courseRepository.findByIdWithStudents(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Turma não encontrada"
                 ));
+
+        requireCourseClassAccess(course);
 
         return course.getStudents()
                 .stream()
@@ -250,6 +252,62 @@ public class CourseClassService {
                     s.setBirth(student.getBirth());
                     return s;
                 })
+                .toList();
+    }
+
+    /**
+     * Membros da instituição a partir de TEACHER veem qualquer turma dela;
+     * alunos veem apenas as turmas em que estão matriculados.
+     */
+    private void requireCourseClassAccess(CourseClass course) {
+        Role role = authorizationService.getRole(course.getCompany().getId());
+
+        if (role.hasPermission(Role.TEACHER)) {
+            return;
+        }
+
+        boolean enrolled = courseClassStudentRepository.existsByCourseClassIdAndStudentId(
+                course.getId(),
+                authenticatedUserService.getId()
+        );
+
+        if (!enrolled) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário sem autorização");
+        }
+    }
+
+    private List<CourseClassSummaryDTO> toSummaries(List<CourseClass> classes) {
+        // Deduplica por id: o equals/hashCode do Lombok em CourseClass percorre relações lazy.
+        List<CourseClass> distinctClasses = List.copyOf(
+                classes.stream()
+                        .collect(Collectors.toMap(
+                                CourseClass::getId,
+                                course -> course,
+                                (first, duplicate) -> first,
+                                LinkedHashMap::new
+                        ))
+                        .values()
+        );
+
+        if (distinctClasses.isEmpty()) {
+            return List.of();
+        }
+
+        Map<UUID, Long> studentCounts = courseClassStudentRepository
+                .countStudentsByCourseClassIds(
+                        distinctClasses.stream().map(CourseClass::getId).toList()
+                )
+                .stream()
+                .collect(Collectors.toMap(
+                        CourseClassStudentRepository.StudentCount::getCourseClassId,
+                        CourseClassStudentRepository.StudentCount::getTotal
+                ));
+
+        return distinctClasses.stream()
+                .map(course -> CourseClassMapper.toSummaryDTO(
+                        course,
+                        studentCounts.getOrDefault(course.getId(), 0L)
+                ))
                 .toList();
     }
 }

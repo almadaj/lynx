@@ -15,10 +15,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CompanyAuthorizationServiceTest {
@@ -68,5 +70,26 @@ class CompanyAuthorizationServiceTest {
         when(userCompanyRepository.findAllByUserIdAndActiveTrue(user.getId())).thenReturn(List.of());
 
         assertThrows(ResponseStatusException.class, () -> service.requireInAnyCompany(Role.TEACHER));
+    }
+
+    @Test
+    void requireShouldAllowActiveMemberWithRequiredRole() {
+        UUID companyId = UUID.randomUUID();
+        when(userCompanyRepository.findByUserIdAndCompanyIdAndActiveTrue(user.getId(), companyId))
+                .thenReturn(Optional.of(membership(Role.HEADTEACHER)));
+
+        assertDoesNotThrow(() -> service.require(Role.TEACHER, companyId));
+    }
+
+    @Test
+    void requireShouldRejectMemberWhoseMembershipIsInactive() {
+        UUID companyId = UUID.randomUUID();
+        when(userCompanyRepository.findByUserIdAndCompanyIdAndActiveTrue(user.getId(), companyId))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.require(Role.TEACHER, companyId));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(userCompanyRepository, never()).findByUserIdAndCompanyId(any(), any());
     }
 }

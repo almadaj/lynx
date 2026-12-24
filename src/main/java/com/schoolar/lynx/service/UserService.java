@@ -11,7 +11,7 @@ import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.RailwayStorageService;
 import com.schoolar.lynx.utils.MapperUtil;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -195,15 +195,16 @@ public class UserService {
 
     }
 
+    @Transactional(readOnly = true)
     public UserResponseDTO getOwnInfo(){
         User loggedUser = authenticatedUserService.get();
         User user = repository.findById(loggedUser.getId())
                 .orElseThrow(()-> new RuntimeException("Usuário não encontrado"));
 
-        user.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
         List<UserCompanyResponse> companies = userCompanyService.getMyCompaniesAndRoles();
 
         UserResponseDTO dto = UserMapper.toResponseDTO(user);
+        dto.setProfilePhoto(storageService.getUrl(user.getProfilePhoto()));
         dto.setCompanies(companies);
         return dto;
     }
