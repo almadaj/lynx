@@ -9,7 +9,6 @@ import com.schoolar.lynx.service.QuestionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -51,7 +50,7 @@ public class QuestionController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<QuestionResponseDTO>> findAll(
+    public ResponseEntity<PageResponseDTO<QuestionResponseDTO>> findAll(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Difficulty difficulty,
             @RequestParam(required = false) QuestionType questionType,
@@ -65,13 +64,15 @@ public class QuestionController {
             ) Pageable pageable
     ) {
         return ResponseEntity.ok(
-                service.findAll(
-                        search,
-                        difficulty,
-                        questionType,
-                        language,
-                        privacy,
-                        pageable
+                PageResponseDTO.from(
+                        service.findAll(
+                                search,
+                                difficulty,
+                                questionType,
+                                language,
+                                privacy,
+                                pageable
+                        )
                 )
         );
     }
