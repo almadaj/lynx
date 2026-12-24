@@ -4,13 +4,13 @@ import com.schoolar.lynx.config.RabbitMQConfig;
 import com.schoolar.lynx.domain.event.EventWrapper;
 import com.schoolar.lynx.domain.event.courseClass.ClassCreatedEvent;
 import com.schoolar.lynx.domain.event.userCompany.UserJoinedCompanyEvent;
+import com.schoolar.lynx.exception.NonRetryableMessageException;
 import com.schoolar.lynx.notification.application.handler.ClassCreatedHandler;
 import com.schoolar.lynx.notification.application.handler.UserJoinedCompanyHandler;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-
-import java.io.IOException;
 
 @Component
 public class ClassCreatedConsumer {
@@ -30,33 +30,35 @@ public class ClassCreatedConsumer {
     }
 
     @RabbitListener(queues = RabbitMQConfig.STUDY_QUEUE)
-    public void consume(String message) throws IOException {
-        EventWrapper envelope =
-                objectMapper.readValue(message, EventWrapper.class);
+    public void consume(String message) {
+        EventWrapper envelope = read(message, EventWrapper.class);
+        String eventType = envelope == null ? null : envelope.eventType();
 
-        switch (envelope.eventType()) {
-            case "CLASS_CREATED" -> {
-                ClassCreatedEvent event =
-                        objectMapper.readValue(
-                                envelope.payload(),
-                                ClassCreatedEvent.class
-                        );
+        switch (eventType) {
+            case "CLASS_CREATED" -> classCreatedHandler.handleClassCreated(
+                    read(envelope.payload(), ClassCreatedEvent.class)
+            );
 
-                classCreatedHandler.handleClassCreated(event);
-            }
+            case "USER_JOINED_COMPANY", "STUDENT_JOINED_COMPANY" ->
+                    userJoinedCompanyHandler.handleUserJoinedCompany(
+                            read(envelope.payload(), UserJoinedCompanyEvent.class)
+                    );
 
-            case "USER_JOINED_COMPANY", "STUDENT_JOINED_COMPANY" -> {
-                UserJoinedCompanyEvent event =
-                        objectMapper.readValue(
-                                envelope.payload(),
-                                UserJoinedCompanyEvent.class
-                        );
+            case null, default -> throw new NonRetryableMessageException(
+                    "Tipo de evento desconhecido: " + eventType
+            );
+        }
+    }
 
-                userJoinedCompanyHandler.handleUserJoinedCompany(event);
-            }
-
-            default -> throw new IllegalArgumentException(
-                    "Tipo de evento desconhecido: " + envelope.eventType()
+    private <T> T read(String json, Class<T> type) {
+        if (json == null) {
+            throw new NonRetryableMessageException("Mensagem sem conteúdo para " + type.getSimpleName());
+        }
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (JacksonException e) {
+            throw new NonRetryableMessageException(
+                    "Mensagem malformada para " + type.getSimpleName(), e
             );
         }
     }
