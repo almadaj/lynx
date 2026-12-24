@@ -7,6 +7,7 @@ import com.schoolar.lynx.notification.repository.NotificationUserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -24,6 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @AllArgsConstructor
 public class NotificationService {
     private static final long SSE_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
+    private static final long HEARTBEAT_INTERVAL_MS = 25_000;
 
     private final NotificationUserRepository notificationUserRepository;
     private final AuthenticatedUserService authenticatedUserService;
@@ -33,15 +35,7 @@ public class NotificationService {
     public SseEmitter subscribe() {
         UUID userId = authenticatedUserService.getId();
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-
-        clients.computeIfAbsent(
-                userId,
-                id -> new CopyOnWriteArrayList<>()
-        ).add(emitter);
-
-        emitter.onCompletion(() -> removeClient(userId, emitter));
-        emitter.onTimeout(() -> removeClient(userId, emitter));
-        emitter.onError(error -> removeClient(userId, emitter));
+        register(userId, emitter);
 
         try {
             emitter.send(
@@ -104,6 +98,31 @@ public class NotificationService {
         if (delivery.getReadAt() == null) {
             delivery.setReadAt(LocalDateTime.now());
         }
+    }
+
+    void register(UUID userId, SseEmitter emitter) {
+        clients.computeIfAbsent(
+                userId,
+                id -> new CopyOnWriteArrayList<>()
+        ).add(emitter);
+
+        emitter.onCompletion(() -> removeClient(userId, emitter));
+        emitter.onTimeout(() -> removeClient(userId, emitter));
+        emitter.onError(error -> removeClient(userId, emitter));
+    }
+
+    @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS)
+    public void sendHeartbeat() {
+        clients.forEach((userId, userClients) -> {
+            for (SseEmitter emitter : userClients) {
+                try {
+                    emitter.send(SseEmitter.event().comment("ping"));
+                } catch (IOException | IllegalStateException e) {
+                    removeClient(userId, emitter);
+                    emitter.completeWithError(e);
+                }
+            }
+        });
     }
 
     private void removeClient(UUID userId, SseEmitter emitter) {
