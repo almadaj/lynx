@@ -1,10 +1,10 @@
 package com.schoolar.lynx.notification.controller;
 
+import com.schoolar.lynx.domain.dto.PageResponseDTO;
 import com.schoolar.lynx.notification.dto.NotificationCountResponse;
 import com.schoolar.lynx.notification.dto.NotificationResponse;
 import com.schoolar.lynx.notification.application.service.NotificationService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.MediaType;
@@ -29,11 +29,11 @@ public class NotificationController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<NotificationResponse>> getMyNotifications(
+    public ResponseEntity<PageResponseDTO<NotificationResponse>> getMyNotifications(
             @PageableDefault(size = 20) Pageable pageable,
             @RequestParam(defaultValue = "false") boolean unread
     ) {
-        return ResponseEntity.ok(notificationService.findMyNotifications(pageable, unread));
+        return ResponseEntity.ok(PageResponseDTO.from(notificationService.findMyNotifications(pageable, unread)));
     }
 
     @GetMapping("/counts")

@@ -66,7 +66,11 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(41))
                 .andExpect(jsonPath("$.totalPages").value(3))
                 .andExpect(jsonPath("$.number").value(0))
-                .andExpect(jsonPath("$.last").value(false));
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false))
+                .andExpect(jsonPath("$.empty").value(false))
+                .andExpect(jsonPath("$.pageable").doesNotExist());
     }
 
     @Test
