@@ -12,7 +12,7 @@ public class NotificationMapper {
         Notification notification = delivery.getNotification();
 
         return new NotificationResponse(
-                notification.getId(),
+                delivery.getId(),
                 notification.getTitle(),
                 notification.getMessage(),
                 notification.getType(),

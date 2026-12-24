@@ -1,5 +1,6 @@
 package com.schoolar.lynx.notification.application.service;
 
+import com.schoolar.lynx.notification.dto.NotificationCountResponse;
 import com.schoolar.lynx.notification.dto.NotificationResponse;
 import com.schoolar.lynx.domain.mapper.NotificationMapper;
 import com.schoolar.lynx.domain.model.*;
@@ -7,6 +8,9 @@ import com.schoolar.lynx.notification.repository.NotificationUserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
@@ -26,6 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class NotificationService {
     private static final long SSE_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
     private static final long HEARTBEAT_INTERVAL_MS = 25_000;
+    static final int MAX_PAGE_SIZE = 50;
 
     private final NotificationUserRepository notificationUserRepository;
     private final AuthenticatedUserService authenticatedUserService;
@@ -51,25 +56,23 @@ public class NotificationService {
         return emitter;
     }
 
-    @Transactional
-    public List<NotificationResponse> findMyNotifications() {
-        User loggedUser = authenticatedUserService.get();
-        return notificationUserRepository
-                .findAllByUserIdOrderByNotificationCreatedAtDesc(loggedUser.getId())
-                .stream()
-                .map(notificationUser -> {
-                    Notification notification = notificationUser.getNotification();
+    @Transactional(readOnly = true)
+    public Page<NotificationResponse> findMyNotifications(Pageable pageable, boolean unreadOnly) {
+        UUID userId = authenticatedUserService.getId();
+        Pageable boundedPage = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), MAX_PAGE_SIZE)
+        );
+        return notificationUserRepository.findPageByUserId(userId, unreadOnly, boundedPage);
+    }
 
-                    return new NotificationResponse(
-                            notificationUser.getId(),
-                            notification.getTitle(),
-                            notification.getMessage(),
-                            notification.getType(),
-                            notification.getCreatedAt(),
-                            notificationUser.getReadAt()
-                    );
-                })
-                .toList();
+    @Transactional(readOnly = true)
+    public NotificationCountResponse countMyNotifications() {
+        UUID userId = authenticatedUserService.getId();
+        return new NotificationCountResponse(
+                notificationUserRepository.countByUserId(userId),
+                notificationUserRepository.countByUserIdAndReadAtIsNull(userId)
+        );
     }
 
     @Transactional(readOnly = true)
