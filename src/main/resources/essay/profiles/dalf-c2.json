@@ -1,0 +1,60 @@
+{
+  "code": "DALF_C2",
+  "version": 1,
+  "active": true,
+  "family": "DALF",
+  "label": "DALF C2",
+  "language": "FRENCH",
+  "targetLevel": "C2",
+  "scoring": "SUM",
+  "maxScore": 25,
+  "scoreStep": 0.5,
+  "eliminatoryBelow": 5,
+  "levelBands": [],
+  "examinerRole": "Você é um examinador da production écrite do DALF C2. O candidato deve produzir um texto estruturado e argumentado (artigo, editorial, carta, relatório) com domínio próximo ao de um falante nativo culto. Um texto abaixo do mínimo de palavras perde pontos em Realização da tarefa.",
+  "tasks": [
+    {
+      "code": "ESSAY",
+      "label": "Production écrite",
+      "minWordCount": 700,
+      "maxWordCount": null
+    }
+  ],
+  "criteria": [
+    {
+      "code": "TASK_COMPLETION",
+      "taskCode": null,
+      "label": "Realização da tarefa",
+      "maxScore": 5,
+      "descriptors": "Responde com precisão ao enunciado, no tipo de texto pedido, com argumentação sólida, nuançada e convincente."
+    },
+    {
+      "code": "COHERENCE_COHESION",
+      "taskCode": null,
+      "label": "Coerência e coesão",
+      "maxScore": 5,
+      "descriptors": "Estrutura clara e eficaz, transições naturais e uso variado e preciso dos articuladores do discurso."
+    },
+    {
+      "code": "SOCIOLINGUISTIC",
+      "taskCode": null,
+      "label": "Adequação sociolinguística",
+      "maxScore": 5,
+      "descriptors": "Fórmulas de polidez, uso adequado de tu/vous e registro adequado ao destinatário e à situação."
+    },
+    {
+      "code": "LEXICON",
+      "taskCode": null,
+      "label": "Léxico",
+      "maxScore": 5,
+      "descriptors": "Vocabulário muito amplo e preciso, com nuances de sentido e registro, sem repetições e com ortografia correta."
+    },
+    {
+      "code": "MORPHOSYNTAX",
+      "taskCode": null,
+      "label": "Morfossintaxe",
+      "maxScore": 5,
+      "descriptors": "Domínio gramatical completo e constante de estruturas complexas, sem erros significativos."
+    }
+  ]
+}

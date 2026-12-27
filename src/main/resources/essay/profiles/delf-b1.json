@@ -1,0 +1,60 @@
+{
+  "code": "DELF_B1",
+  "version": 1,
+  "active": true,
+  "family": "DELF",
+  "label": "DELF B1",
+  "language": "FRENCH",
+  "targetLevel": "B1",
+  "scoring": "SUM",
+  "maxScore": 25,
+  "scoreStep": 0.5,
+  "eliminatoryBelow": 5,
+  "levelBands": [],
+  "examinerRole": "Você é um examinador da production écrite do DELF B1. O candidato deve exprimir um ponto de vista pessoal a partir de um documento escrito (carta, e-mail, artigo, fórum). Um texto abaixo do mínimo de palavras perde pontos em Realização da tarefa.",
+  "tasks": [
+    {
+      "code": "ESSAY",
+      "label": "Production écrite",
+      "minWordCount": 160,
+      "maxWordCount": null
+    }
+  ],
+  "criteria": [
+    {
+      "code": "TASK_COMPLETION",
+      "taskCode": null,
+      "label": "Realização da tarefa",
+      "maxScore": 5,
+      "descriptors": "Respeita o tipo de texto e o tema pedidos no enunciado. Descreve fatos e experiências e exprime uma opinião apoiada em exemplos."
+    },
+    {
+      "code": "COHERENCE_COHESION",
+      "taskCode": null,
+      "label": "Coerência e coesão",
+      "maxScore": 5,
+      "descriptors": "O texto tem começo e fim e segue uma ordem lógica. Usa conectores simples, pontuação e diagramação adequadas."
+    },
+    {
+      "code": "SOCIOLINGUISTIC",
+      "taskCode": null,
+      "label": "Adequação sociolinguística",
+      "maxScore": 5,
+      "descriptors": "Fórmulas de polidez, uso adequado de tu/vous e registro adequado ao destinatário e à situação."
+    },
+    {
+      "code": "LEXICON",
+      "taskCode": null,
+      "label": "Léxico",
+      "maxScore": 5,
+      "descriptors": "Vocabulário suficiente para o tema, sem repetições excessivas, com palavras bem escolhidas e ortografia correta."
+    },
+    {
+      "code": "MORPHOSYNTAX",
+      "taskCode": null,
+      "label": "Morfossintaxe",
+      "maxScore": 5,
+      "descriptors": "Frases simples e algumas complexas, tempos do passado, condicional, concordância de gênero e número, pronomes e preposições."
+    }
+  ]
+}

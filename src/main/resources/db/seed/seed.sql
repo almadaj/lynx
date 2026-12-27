@@ -1692,3 +1692,43 @@ VALUES
 )
 
 ON CONFLICT (id) DO NOTHING;
+
+
+-- ============================================================
+-- ESSAY BASE TEXT
+-- ============================================================
+
+INSERT INTO academico.essay_base_text (
+    id,
+    author_id,
+    company_id,
+    title,
+    content,
+    instructions,
+    category,
+    language,
+    recommended_level,
+    min_word_count,
+    privacy,
+    created_at,
+    updated_at,
+    deleted_at
+)
+VALUES
+(
+    'e55a0001-0001-4000-8000-000000000001',
+    '99999999-9999-9999-9999-999999999999',
+    '11111111-1111-1111-1111-111111111111',
+    'Les nuisances sonores',
+    'Vous résidez en France. Vous écrivez au maire de votre ville pour vous indigner des nuisances sonores provoquées tous les soirs par les jeunes qui fréquentent le nouveau centre culturel.',
+    'Au nom de l’association « Quartier calme », dont vous êtes le/la président(e), vous lui signifiez votre indignation et vous lui faites des propositions pour améliorer la situation.',
+    'DAILY_LIFE',
+    'FRENCH',
+    'B1_B2',
+    250,
+    0,
+    CURRENT_TIMESTAMP,
+    CURRENT_TIMESTAMP,
+    NULL
+)
+ON CONFLICT (id) DO NOTHING;

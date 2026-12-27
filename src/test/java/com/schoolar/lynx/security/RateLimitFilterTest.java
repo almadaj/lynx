@@ -85,4 +85,18 @@ class RateLimitFilterTest {
                 new UsernamePasswordAuthenticationToken("other@lynx.com", null, List.of()));
         assertEquals(200, call("POST", "/api/question/classify", "10.0.0.99").getStatus());
     }
+
+    @Test
+    void shouldLimitEssayCorrectionPerAuthenticatedUser() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("student@lynx.com", null, List.of()));
+
+        for (int i = 0; i < 3; i++) {
+            assertEquals(200, call("POST", "/api/essay/correct", "10.0.1." + i).getStatus());
+        }
+
+        assertEquals(429, call("POST", "/api/essay/correct", "10.0.1.99").getStatus());
+        // Outras rotas de redação não entram no limite da correção
+        assertEquals(200, call("GET", "/api/essay/quota", "10.0.1.99").getStatus());
+    }
 }

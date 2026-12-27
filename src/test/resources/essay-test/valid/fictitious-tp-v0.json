@@ -1,0 +1,17 @@
+{
+  "code": "FICTITIOUS_TP",
+  "version": 0,
+  "active": false,
+  "family": "FICTITIOUS",
+  "label": "Perfil fictício (antigo)",
+  "language": "FRENCH",
+  "targetLevel": "B1",
+  "scoring": "GLOBAL",
+  "maxScore": 20,
+  "scoreStep": 1,
+  "eliminatoryBelow": null,
+  "levelBands": [],
+  "examinerRole": "Você é um examinador fictício.",
+  "tasks": [{ "code": "TASK_1", "label": "Mensagem", "minWordCount": 60, "maxWordCount": null }],
+  "criteria": [{ "code": "GLOBAL", "taskCode": null, "label": "Global", "maxScore": 20, "descriptors": "d" }]
+}

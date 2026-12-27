@@ -50,6 +50,40 @@ public interface CourseClassStudentRepository extends JpaRepository<CourseClassS
     """)
     long countActiveStudentsOfTeacher(UUID companyId, UUID teacherId, LocalDateTime now);
 
+    // Usado na correção de redação: professor só revisa alunos das próprias turmas ativas.
+    @Query("""
+    SELECT COUNT(cs) > 0
+    FROM CourseClassStudent cs
+    JOIN cs.courseClass c
+    WHERE c.company.id = :companyId
+      AND c.teacher.id = :teacherId
+      AND cs.student.id = :studentId
+      AND (c.endDate IS NULL OR c.endDate >= :now)
+    """)
+    boolean existsStudentInActiveClassOfTeacher(UUID companyId, UUID teacherId, UUID studentId, LocalDateTime now);
+
+    // Turmas ativas dos alunos, para exibir o nome da turma na fila de correções sem N+1.
+    @Query("""
+    SELECT cs.student.id AS studentId, c.company.id AS companyId, c.name AS className
+    FROM CourseClassStudent cs
+    JOIN cs.courseClass c
+    WHERE cs.student.id IN :studentIds
+      AND c.company.id IN :companyIds
+      AND (c.endDate IS NULL OR c.endDate >= :now)
+    ORDER BY c.startDate DESC
+    """)
+    List<StudentClassName> findActiveClassNames(
+            Collection<UUID> studentIds,
+            Collection<UUID> companyIds,
+            LocalDateTime now
+    );
+
+    interface StudentClassName {
+        UUID getStudentId();
+        UUID getCompanyId();
+        String getClassName();
+    }
+
     interface StudentCount {
         UUID getCourseClassId();
         Long getTotal();
