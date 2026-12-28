@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 public class EssayCorrectionService {
 
     static final int MIN_TEXT_LENGTH = 200;
-    static final int MAX_TEXT_LENGTH = 4000;
+    static final int MAX_TEXT_LENGTH = 8000;
 
     private final EssayCorrectionRepository correctionRepository;
     private final UserCompanyRepository userCompanyRepository;
@@ -68,8 +68,15 @@ public class EssayCorrectionService {
             );
         }
 
-        CertificationProfile.Task task = profile.tasks().getFirst();
         int wordCount = EssayTextSanitizer.countWords(text);
+        if (wordCount < baseText.getMinWordCount()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A redação precisa ter pelo menos " + baseText.getMinWordCount() + " palavras"
+            );
+        }
+
+        CertificationProfile.Task task = profile.tasks().getFirst();
         Language feedbackLanguage = dto.feedbackLanguage() != null ? dto.feedbackLanguage() : baseText.getLanguage();
 
         EssayAiCorrectionResponseDTO aiResponse = aiClient.correct(
