@@ -26,8 +26,9 @@ public class Notification {
     @Column(length = 150)
     private String title;
 
+    // Nula quando o aviso não é de uma instituição (ex.: correção da redação de aluno sem vínculo).
     @ManyToOne
-    @JoinColumn(name = "company_id", nullable = false)
+    @JoinColumn(name = "company_id")
     private Company company;
 
     @Enumerated(EnumType.STRING)
@@ -36,6 +37,10 @@ public class Notification {
 
     @Column(length = 300)
     private String message;
+
+    // Id do que gerou a notificação (ex.: a tentativa de redação), para o front abrir o item.
+    @Column(name = "reference_id")
+    private UUID referenceId;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

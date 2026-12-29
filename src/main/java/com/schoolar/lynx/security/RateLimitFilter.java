@@ -18,7 +18,7 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Limita a frequência das rotas sensíveis: login, cadastro e classificação por IA.
+ * Limita a frequência das rotas sensíveis: login, cadastro, classificação e correção por IA.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,7 +35,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final List<Policy> POLICIES = List.of(
             new Policy("login", "POST", "/auth/login", KeyType.IP, 10, Duration.ofMinutes(1)),
             new Policy("register", "POST", "/auth/register", KeyType.IP, 5, Duration.ofHours(1)),
-            new Policy("classify", "POST", "/api/question/classify", KeyType.USER, 20, Duration.ofMinutes(1))
+            new Policy("classify", "POST", "/api/question/classify", KeyType.USER, 20, Duration.ofMinutes(1)),
+            new Policy("essay-correct", "POST", "/api/essay/correct", KeyType.USER, 3, Duration.ofMinutes(1))
     );
 
     private static final String TOO_MANY_REQUESTS_BODY =

@@ -19,4 +19,5 @@ public class NotificationResponse{
     EventType type;
     LocalDateTime createdAt;
     LocalDateTime readAt;
+    UUID referenceId;
 }

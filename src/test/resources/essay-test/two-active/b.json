@@ -1,0 +1,71 @@
+{
+  "code": "FICTITIOUS_TP",
+  "version": 2,
+  "active": true,
+  "family": "FICTITIOUS",
+  "label": "Perfil fictício",
+  "language": "FRENCH",
+  "targetLevel": null,
+  "scoring": "SUM",
+  "maxScore": 20,
+  "scoreStep": 1,
+  "eliminatoryBelow": null,
+  "levelBands": [
+    {
+      "level": "A2",
+      "minScore": 4
+    },
+    {
+      "level": "B1",
+      "minScore": 10
+    },
+    {
+      "level": "B2",
+      "minScore": 16
+    }
+  ],
+  "examinerRole": "Você é um examinador fictício.",
+  "tasks": [
+    {
+      "code": "TASK_1",
+      "label": "Mensagem",
+      "minWordCount": 60,
+      "maxWordCount": 120
+    },
+    {
+      "code": "TASK_2",
+      "label": "Artigo",
+      "minWordCount": 120,
+      "maxWordCount": 150
+    },
+    {
+      "code": "TASK_3",
+      "label": "Comparação",
+      "minWordCount": 120,
+      "maxWordCount": 180
+    }
+  ],
+  "criteria": [
+    {
+      "code": "T1",
+      "taskCode": "TASK_1",
+      "label": "Tarefa 1",
+      "maxScore": 6,
+      "descriptors": "d1"
+    },
+    {
+      "code": "T2",
+      "taskCode": "TASK_2",
+      "label": "Tarefa 2",
+      "maxScore": 7,
+      "descriptors": "d2"
+    },
+    {
+      "code": "T3",
+      "taskCode": "TASK_3",
+      "label": "Tarefa 3",
+      "maxScore": 7,
+      "descriptors": "d3"
+    }
+  ]
+}

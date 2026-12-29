@@ -1,0 +1,60 @@
+{
+  "code": "DALF_C1",
+  "version": 1,
+  "active": true,
+  "family": "DALF",
+  "label": "DALF C1",
+  "language": "FRENCH",
+  "targetLevel": "C1",
+  "scoring": "SUM",
+  "maxScore": 25,
+  "scoreStep": 0.5,
+  "eliminatoryBelow": 5,
+  "levelBands": [],
+  "examinerRole": "Você é um examinador da production écrite do DALF C1 (ensaio argumentado). O candidato deve desenvolver uma argumentação estruturada e nuançada sobre o tema. Um texto abaixo do mínimo de palavras perde pontos em Realização da tarefa.",
+  "tasks": [
+    {
+      "code": "ESSAY",
+      "label": "Production écrite",
+      "minWordCount": 250,
+      "maxWordCount": null
+    }
+  ],
+  "criteria": [
+    {
+      "code": "TASK_COMPLETION",
+      "taskCode": null,
+      "label": "Realização da tarefa",
+      "maxScore": 5,
+      "descriptors": "Trata o tema do enunciado com uma argumentação clara, nuançada e apoiada em exemplos, no tipo de texto pedido."
+    },
+    {
+      "code": "COHERENCE_COHESION",
+      "taskCode": null,
+      "label": "Coerência e coesão",
+      "maxScore": 5,
+      "descriptors": "Plano claro com introdução, desenvolvimento e conclusão. Articulação fluida entre as ideias com conectores variados e precisos."
+    },
+    {
+      "code": "SOCIOLINGUISTIC",
+      "taskCode": null,
+      "label": "Adequação sociolinguística",
+      "maxScore": 5,
+      "descriptors": "Fórmulas de polidez, uso adequado de tu/vous e registro adequado ao destinatário e à situação."
+    },
+    {
+      "code": "LEXICON",
+      "taskCode": null,
+      "label": "Léxico",
+      "maxScore": 5,
+      "descriptors": "Vocabulário rico e preciso, incluindo expressões idiomáticas adequadas, sem repetições e com ortografia correta."
+    },
+    {
+      "code": "MORPHOSYNTAX",
+      "taskCode": null,
+      "label": "Morfossintaxe",
+      "maxScore": 5,
+      "descriptors": "Domínio consistente de estruturas complexas, tempos e modos verbais, concordâncias, pronomes e preposições, com erros raros."
+    }
+  ]
+}

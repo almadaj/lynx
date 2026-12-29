@@ -54,7 +54,7 @@ class NotificationControllerTest {
     void shouldReturnPageWithFieldsUsedByTheFront() throws Exception {
         NotificationResponse notification = new NotificationResponse(
                 UUID.randomUUID(), "Nova turma criada", "A turma X foi criada.",
-                EventType.CLASS_CREATED, LocalDateTime.now(), null
+                EventType.CLASS_CREATED, LocalDateTime.now(), null, null
         );
         when(notificationService.findMyNotifications(any(Pageable.class), eq(false)))
                 .thenReturn(new PageImpl<>(List.of(notification), PageRequest.of(0, 20), 41));

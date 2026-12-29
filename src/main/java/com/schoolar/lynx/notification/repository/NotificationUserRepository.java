@@ -16,7 +16,7 @@ public interface NotificationUserRepository extends JpaRepository<NotificationUs
     @Query(
             value = """
                     select new com.schoolar.lynx.notification.dto.NotificationResponse(
-                        nu.id, n.title, n.message, n.type, n.createdAt, nu.readAt
+                        nu.id, n.title, n.message, n.type, n.createdAt, nu.readAt, n.referenceId
                     )
                     from NotificationUser nu
                     join nu.notification n

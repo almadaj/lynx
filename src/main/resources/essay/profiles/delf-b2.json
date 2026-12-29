@@ -1,0 +1,60 @@
+{
+  "code": "DELF_B2",
+  "version": 1,
+  "active": true,
+  "family": "DELF",
+  "label": "DELF B2",
+  "language": "FRENCH",
+  "targetLevel": "B2",
+  "scoring": "SUM",
+  "maxScore": 25,
+  "scoreStep": 0.5,
+  "eliminatoryBelow": 5,
+  "levelBands": [],
+  "examinerRole": "Você é um examinador da production écrite do DELF B2. O candidato deve defender um ponto de vista e argumentar (contribuição a um debate, carta formal, artigo crítico, relatório). Um texto abaixo do mínimo de palavras perde pontos em Realização da tarefa.",
+  "tasks": [
+    {
+      "code": "ESSAY",
+      "label": "Production écrite",
+      "minWordCount": 250,
+      "maxWordCount": null
+    }
+  ],
+  "criteria": [
+    {
+      "code": "TASK_COMPLETION",
+      "taskCode": null,
+      "label": "Realização da tarefa",
+      "maxScore": 5,
+      "descriptors": "Respeita o tipo de texto e o tema pedidos no enunciado. Toma posição e argumenta com prós e contras."
+    },
+    {
+      "code": "COHERENCE_COHESION",
+      "taskCode": null,
+      "label": "Coerência e coesão",
+      "maxScore": 5,
+      "descriptors": "O texto tem introdução, desenvolvimento e conclusão. Usa conectores variados, pontuação e diagramação adequadas."
+    },
+    {
+      "code": "SOCIOLINGUISTIC",
+      "taskCode": null,
+      "label": "Adequação sociolinguística",
+      "maxScore": 5,
+      "descriptors": "Fórmulas de polidez, uso adequado de tu/vous e registro adequado ao destinatário e à situação."
+    },
+    {
+      "code": "LEXICON",
+      "taskCode": null,
+      "label": "Léxico",
+      "maxScore": 5,
+      "descriptors": "Vocabulário amplo e preciso para o tema, sem repetições, com palavras bem escolhidas e ortografia correta."
+    },
+    {
+      "code": "MORPHOSYNTAX",
+      "taskCode": null,
+      "label": "Morfossintaxe",
+      "maxScore": 5,
+      "descriptors": "Frases complexas bem construídas, tempos do passado, condicional, subjuntivo, imperativo e gerúndio, concordância de gênero e número, pronomes e preposições."
+    }
+  ]
+}

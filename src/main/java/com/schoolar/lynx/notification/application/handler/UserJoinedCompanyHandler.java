@@ -129,7 +129,8 @@ public class UserJoinedCompanyHandler {
                     savedNotification.getMessage(),
                     savedNotification.getType(),
                     savedNotification.getCreatedAt(),
-                    delivery.getReadAt()
+                    delivery.getReadAt(),
+                    savedNotification.getReferenceId()
             );
             eventPublisher.publishEvent(
                     new NotificationCreatedForUserEvent(
