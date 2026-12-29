@@ -1,10 +1,12 @@
 package com.schoolar.lynx.domain.model;
 
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -14,8 +16,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Uma tentativa de redação corrigida pela IA. O resultado da IA não é editado;
- * a revisão do professor fica em teacherReview e só altera score.
+ * Uma tentativa de redação. É gravada no envio, com aiStatus PENDING, e a IA preenche o
+ * resultado em segundo plano. Os campos da IA ficam nulos enquanto ela não termina ou se falhar.
+ * A revisão do professor fica em teacherReview e só altera score.
  */
 @Entity
 @Getter
@@ -64,7 +67,7 @@ public class EssayCorrection {
     private LanguageLevel targetLevel;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "achieved_level", updatable = false)
+    @Column(name = "achieved_level")
     private LanguageLevel achievedLevel;
 
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false)
@@ -73,35 +76,51 @@ public class EssayCorrection {
     @Column(name = "word_count", nullable = false, updatable = false)
     private int wordCount;
 
-    @Column(name = "ai_score", precision = 5, scale = 2, nullable = false, updatable = false)
+    @Column(name = "ai_score", precision = 5, scale = 2)
     private BigDecimal aiScore;
 
-    @Column(precision = 5, scale = 2, nullable = false)
+    @Column(precision = 5, scale = 2)
     private BigDecimal score;
 
     @Column(name = "max_score", precision = 5, scale = 2, nullable = false, updatable = false)
     private BigDecimal maxScore;
 
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false)
     private boolean eliminatory;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
+    @Column(columnDefinition = "jsonb")
     private List<EssayCriterionResult> criteria;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
+    @Column(columnDefinition = "jsonb")
     private List<EssayErrorResult> errors;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "revision_suggestions", columnDefinition = "jsonb", nullable = false, updatable = false)
+    @Column(name = "revision_suggestions", columnDefinition = "jsonb")
     private List<String> revisionSuggestions;
 
-    @Column(name = "general_feedback", columnDefinition = "TEXT", nullable = false, updatable = false)
+    @Column(name = "general_feedback", columnDefinition = "TEXT")
     private String generalFeedback;
 
-    @Column(name = "corrected_at", nullable = false, updatable = false)
+    @Column(name = "corrected_at")
     private LocalDateTime correctedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_status", length = 20, nullable = false)
+    private EssayAiStatus aiStatus;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    // Último pedido à IA: o envio ou a nova tentativa depois de uma falha. Conta na cota do mês.
+    @Column(name = "ai_requested_at", nullable = false)
+    private LocalDateTime aiRequestedAt;
+
+    // O aluno marcou "Pedir correção de um professor"; vira REQUESTED quando a IA termina.
+    @Column(name = "request_teacher_review", nullable = false)
+    private boolean requestTeacherReview;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "review_status", length = 20, nullable = false)

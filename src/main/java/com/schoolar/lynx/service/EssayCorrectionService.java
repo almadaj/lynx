@@ -1,30 +1,32 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.*;
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.enums.Language;
-import com.schoolar.lynx.domain.enums.LanguageLevel;
 import com.schoolar.lynx.domain.mapper.EssayMapper;
 import com.schoolar.lynx.domain.model.*;
+import com.schoolar.lynx.messaging.EssayCorrectionProducer;
 import com.schoolar.lynx.repository.EssayCorrectionRepository;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.utils.EssayTextSanitizer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EssayCorrectionService {
@@ -37,9 +39,9 @@ public class EssayCorrectionService {
     private final EssayBaseTextService baseTextService;
     private final CertificationProfileRegistry profileRegistry;
     private final EssayQuotaService quotaService;
-    private final EssayCorrectionAiClient aiClient;
-    private final EssayAiResponseValidator responseValidator;
+    private final EssayCorrectionProducer correctionProducer;
     private final AuthenticatedUserService authUserService;
+    private final TransactionTemplate transactionTemplate;
 
     public List<CertificationProfileSummaryDTO> findProfiles() {
         return profileRegistry.findAllActive()
@@ -49,8 +51,9 @@ public class EssayCorrectionService {
     }
 
     /**
-     * Sem transação de propósito: a chamada à IA pode levar dezenas de segundos e não deve
-     * prender uma conexão do banco. A gravação no fim é uma operação curta e isolada.
+     * Grava a tentativa como PENDING e entrega a correção à fila: o aluno não espera a IA.
+     * Sem transação de propósito: a mensagem só pode sair depois do commit, senão o consumer
+     * poderia ler a tentativa antes de ela existir.
      */
     public EssayCorrectionDetailDTO correct(EssayCorrectionRequestDTO dto) {
         User student = authUserService.get();
@@ -76,16 +79,8 @@ public class EssayCorrectionService {
             );
         }
 
-        CertificationProfile.Task task = profile.tasks().getFirst();
         Language feedbackLanguage = dto.feedbackLanguage() != null ? dto.feedbackLanguage() : baseText.getLanguage();
 
-        EssayAiCorrectionResponseDTO aiResponse = aiClient.correct(
-                buildAiRequest(profile, baseText, feedbackLanguage, task.code(), text, wordCount)
-        );
-        EssayAiResponseValidator.ValidatedCorrection result =
-                responseValidator.validate(aiResponse, profile, Map.of(task.code(), text));
-
-        LocalDateTime now = LocalDateTime.now();
         EssayCorrection saved = saveAttempt(() -> EssayCorrection.builder()
                 .student(student)
                 .baseText(baseText)
@@ -95,23 +90,45 @@ public class EssayCorrectionService {
                 .language(baseText.getLanguage())
                 .feedbackLanguage(feedbackLanguage)
                 .targetLevel(profile.targetLevel())
-                .achievedLevel(achievedLevel(profile, result.aiScore()))
                 .text(text)
                 .wordCount(wordCount)
-                .aiScore(BigDecimal.valueOf(result.aiScore()))
-                .score(BigDecimal.valueOf(result.aiScore()))
                 .maxScore(BigDecimal.valueOf(profile.maxScore()))
-                .eliminatory(profile.eliminatoryBelow() != null && result.aiScore() < profile.eliminatoryBelow())
-                .criteria(result.criteria())
-                .errors(result.errors())
-                .revisionSuggestions(result.revisionSuggestions())
-                .generalFeedback(result.generalFeedback())
-                .correctedAt(now)
-                .reviewStatus(dto.requestTeacherReview() ? EssayReviewStatus.REQUESTED : EssayReviewStatus.NOT_REQUESTED)
-                .reviewRequestedAt(dto.requestTeacherReview() ? now : null)
+                .aiStatus(EssayAiStatus.PENDING)
+                .aiRequestedAt(LocalDateTime.now())
+                .requestTeacherReview(dto.requestTeacherReview())
+                .reviewStatus(EssayReviewStatus.NOT_REQUESTED)
                 .build());
 
-        return EssayMapper.toDetailDTO(saved, null);
+        return EssayMapper.toDetailDTO(requestAi(saved), null);
+    }
+
+    /**
+     * Pede a correção da IA de novo para uma tentativa que falhou. Gasta cota, e só vale
+     * enquanto o professor não corrigiu a redação.
+     */
+    public EssayCorrectionDetailDTO retryAi(UUID id) {
+        UUID studentId = authUserService.getId();
+
+        EssayCorrection correction = transactionTemplate.execute(status -> {
+            EssayCorrection current = correctionRepository.findDetailedById(id)
+                    .filter(found -> found.getStudent().getId().equals(studentId))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Correção não encontrada"));
+
+            if (current.getAiStatus() != EssayAiStatus.FAILED
+                    || current.getReviewStatus() == EssayReviewStatus.REVIEWED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Esta redação não pode ser enviada para a IA de novo"
+                );
+            }
+
+            quotaService.requireAvailable(studentId);
+            current.setAiStatus(EssayAiStatus.PENDING);
+            current.setAiRequestedAt(LocalDateTime.now());
+            return current;
+        });
+
+        return EssayMapper.toDetailDTO(requestAi(correction), null);
     }
 
     /**
@@ -184,54 +201,21 @@ public class EssayCorrectionService {
         return company;
     }
 
-    private EssayAiCorrectionRequestDTO buildAiRequest(
-            CertificationProfile profile,
-            EssayBaseText baseText,
-            Language feedbackLanguage,
-            String taskCode,
-            String text,
-            int wordCount
-    ) {
-        return new EssayAiCorrectionRequestDTO(
-                baseText.getLanguage(),
-                feedbackLanguage,
-                new EssayAiCorrectionRequestDTO.Profile(
-                        profile.code(),
-                        profile.version(),
-                        profile.label(),
-                        profile.scoring(),
-                        profile.maxScore(),
-                        profile.scoreStep(),
-                        profile.examinerRole(),
-                        profile.tasks().stream()
-                                .map(task -> new EssayAiCorrectionRequestDTO.Task(
-                                        task.code(), task.label(), task.minWordCount(), task.maxWordCount()))
-                                .toList(),
-                        profile.criteria().stream()
-                                .map(criterion -> new EssayAiCorrectionRequestDTO.Criterion(
-                                        criterion.code(), criterion.taskCode(), criterion.label(),
-                                        criterion.maxScore(), criterion.descriptors()))
-                                .toList()
-                ),
-                new EssayAiCorrectionRequestDTO.BaseText(
-                        baseText.getTitle(),
-                        baseText.getContent(),
-                        baseText.getInstructions()
-                ),
-                List.of(new EssayAiCorrectionRequestDTO.Answer(taskCode, text, wordCount))
-        );
-    }
-
-    private static LanguageLevel achievedLevel(CertificationProfile profile, double score) {
-        if (profile.levelBands() == null) {
-            return null;
+    /**
+     * Entrega a tentativa à fila. Se o RabbitMQ estiver fora, a tentativa fica como FAILED:
+     * não gasta cota e o aluno vê a opção de pedir a correção de novo.
+     */
+    private EssayCorrection requestAi(EssayCorrection correction) {
+        try {
+            correctionProducer.publish(correction.getId());
+        } catch (RuntimeException ex) {
+            log.error("Não foi possível enfileirar a correção da redação {}", correction.getId(), ex);
+            transactionTemplate.executeWithoutResult(status -> correctionRepository.findById(correction.getId())
+                    .filter(current -> current.getAiStatus() == EssayAiStatus.PENDING)
+                    .ifPresent(current -> current.setAiStatus(EssayAiStatus.FAILED)));
+            correction.setAiStatus(EssayAiStatus.FAILED);
         }
-
-        return profile.levelBands().stream()
-                .filter(band -> score >= band.minScore())
-                .max(Comparator.comparingDouble(CertificationProfile.LevelBand::minScore))
-                .map(CertificationProfile.LevelBand::level)
-                .orElse(null);
+        return correction;
     }
 
     /**

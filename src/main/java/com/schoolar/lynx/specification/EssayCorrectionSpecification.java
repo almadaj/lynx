@@ -1,5 +1,6 @@
 package com.schoolar.lynx.specification;
 
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.model.CourseClassStudent;
 import com.schoolar.lynx.domain.model.EssayCorrection;
@@ -55,6 +56,17 @@ public class EssayCorrectionSpecification {
         };
     }
 
+    /**
+     * Fora da fila: tentativas com a IA em andamento ou que falharam, enquanto o aluno não
+     * pediu a correção do professor. Um pedido feito aparece mesmo sem o resultado da IA.
+     */
+    public static Specification<EssayCorrection> visibleInQueue() {
+        return (root, query, cb) -> cb.or(
+                cb.equal(root.get("aiStatus"), EssayAiStatus.COMPLETED),
+                cb.notEqual(root.get("reviewStatus"), EssayReviewStatus.NOT_REQUESTED)
+        );
+    }
+
     public static Specification<EssayCorrection> filter(EssayReviewStatus reviewStatus, String search) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -88,7 +100,7 @@ public class EssayCorrectionSpecification {
                 query.orderBy(
                         cb.asc(requestedFirst),
                         cb.asc(root.get("reviewRequestedAt")),
-                        cb.desc(root.get("correctedAt"))
+                        cb.desc(root.get("createdAt"))
                 );
             }
             return null;

@@ -72,9 +72,16 @@ public class EssayController {
         return ResponseEntity.noContent().build();
     }
 
+    // 202: a tentativa volta com aiStatus PENDING e a IA corrige em segundo plano
     @PostMapping("/correct")
     public ResponseEntity<EssayCorrectionDetailDTO> correct(@Valid @RequestBody EssayCorrectionRequestDTO dto) {
-        return ResponseEntity.ok(correctionService.correct(dto));
+        return ResponseEntity.accepted().body(correctionService.correct(dto));
+    }
+
+    // Nova tentativa da IA para uma correção que falhou; gasta cota
+    @PostMapping("/correction/{id}/ai-retry")
+    public ResponseEntity<EssayCorrectionDetailDTO> retryAi(@PathVariable UUID id) {
+        return ResponseEntity.accepted().body(correctionService.retryAi(id));
     }
 
     // Fila de correções; o recorte por papel (turmas do professor ou instituição) é feito no backend
@@ -94,6 +101,12 @@ public class EssayController {
     @PostMapping("/correction/{id}/review-request")
     public ResponseEntity<EssayCorrectionDetailDTO> requestReview(@PathVariable UUID id) {
         return ResponseEntity.ok(reviewService.requestReview(id));
+    }
+
+    // O aluno desiste da correção do professor que marcou no envio (após uma falha da IA)
+    @DeleteMapping("/correction/{id}/review-request")
+    public ResponseEntity<EssayCorrectionDetailDTO> declineReview(@PathVariable UUID id) {
+        return ResponseEntity.ok(reviewService.declineReview(id));
     }
 
     @PutMapping("/correction/{id}/review")

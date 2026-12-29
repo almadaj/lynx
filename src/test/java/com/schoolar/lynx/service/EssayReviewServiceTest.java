@@ -69,6 +69,7 @@ class EssayReviewServiceTest {
                 .feedbackLanguage(Language.PORTUGUESE)
                 .text(TEXT)
                 .wordCount(7)
+                .aiStatus(EssayAiStatus.COMPLETED)
                 .aiScore(new BigDecimal("12.00"))
                 .score(new BigDecimal("12.00"))
                 .maxScore(new BigDecimal("25.00"))
@@ -173,6 +174,32 @@ class EssayReviewServiceTest {
     }
 
     @Test
+    void findById_shouldGiveReviewerTheRubricWhenAiFailed() {
+        correction.setAiStatus(EssayAiStatus.FAILED);
+        correction.setCriteria(null);
+        correction.setReviewStatus(EssayReviewStatus.REQUESTED);
+        givenStored();
+        when(authUserService.getId()).thenReturn(teacher.getId());
+        givenRole(teacher, Role.TEACHER);
+        givenTeacherOfStudent(true);
+        when(profileRegistry.find("DELF_B2", 1)).thenReturn(Optional.of(EssayTestProfiles.delfB2()));
+
+        EssayCorrectionDetailDTO result = service.findById(correction.getId());
+
+        assertNull(result.criteria());
+        assertEquals(5, result.rubric().size());
+    }
+
+    @Test
+    void findById_shouldNotSendRubricToTheStudent() {
+        givenStored();
+        when(authUserService.getId()).thenReturn(student.getId());
+
+        assertTrue(service.findById(correction.getId()).rubric().isEmpty());
+        verifyNoInteractions(profileRegistry);
+    }
+
+    @Test
     void findById_shouldReturn404ForTeacherOfAnotherClass() {
         givenStored();
         when(authUserService.getId()).thenReturn(teacher.getId());
@@ -246,6 +273,64 @@ class EssayReviewServiceTest {
     }
 
     // ---------- Revisão ----------
+
+    @Test
+    void requestReview_shouldOnlyKeepIntentWhileAiIsRunning() {
+        correction.setAiStatus(EssayAiStatus.PENDING);
+        givenStored();
+        when(authUserService.getId()).thenReturn(student.getId());
+        givenRole(student, Role.STUDENT);
+
+        EssayCorrectionDetailDTO result = service.requestReview(correction.getId());
+
+        assertTrue(result.requestTeacherReview());
+        assertEquals(EssayReviewStatus.NOT_REQUESTED, result.reviewStatus());
+    }
+
+    @Test
+    void requestReview_shouldSendFailedAttemptToTeacher() {
+        correction.setAiStatus(EssayAiStatus.FAILED);
+        correction.setAiScore(null);
+        correction.setRequestTeacherReview(true);
+        givenStored();
+        when(authUserService.getId()).thenReturn(student.getId());
+        givenRole(student, Role.STUDENT);
+
+        EssayCorrectionDetailDTO result = service.requestReview(correction.getId());
+
+        assertEquals(EssayReviewStatus.REQUESTED, result.reviewStatus());
+        assertNull(result.aiScore());
+    }
+
+    @Test
+    void declineReview_shouldDropTeacherReviewIntent() {
+        correction.setAiStatus(EssayAiStatus.FAILED);
+        correction.setRequestTeacherReview(true);
+        givenStored();
+        when(authUserService.getId()).thenReturn(student.getId());
+
+        EssayCorrectionDetailDTO result = service.declineReview(correction.getId());
+
+        assertFalse(result.requestTeacherReview());
+        assertEquals(EssayReviewStatus.NOT_REQUESTED, result.reviewStatus());
+    }
+
+    @Test
+    void declineReview_shouldReturn409WhenAlreadyRequested() {
+        correction.setReviewStatus(EssayReviewStatus.REQUESTED);
+        givenStored();
+        when(authUserService.getId()).thenReturn(student.getId());
+
+        assertStatus(HttpStatus.CONFLICT, () -> service.declineReview(correction.getId()));
+    }
+
+    @Test
+    void declineReview_shouldReturn404ForAnotherStudent() {
+        givenStored();
+        when(authUserService.getId()).thenReturn(UUID.randomUUID());
+
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.declineReview(correction.getId()));
+    }
 
     @Test
     void review_shouldSaveReviewWithScoreAsSumOfCriteriaAndKeepAiScore() {

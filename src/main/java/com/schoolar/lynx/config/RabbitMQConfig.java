@@ -15,6 +15,7 @@ public class RabbitMQConfig {
 
     public static final String STUDY_QUEUE = "lynx.study.queue";
     public static final String STUDY_DEAD_LETTER_QUEUE = "lynx.study.queue.dlq";
+    public static final String ESSAY_CORRECTION_QUEUE = "lynx.essay.correction.queue";
 
     @Bean
     public Queue studyQueue() {
@@ -24,6 +25,11 @@ public class RabbitMQConfig {
     @Bean
     public Queue studyDeadLetterQueue() {
         return new Queue(STUDY_DEAD_LETTER_QUEUE, true);
+    }
+
+    @Bean
+    public Queue essayCorrectionQueue() {
+        return new Queue(ESSAY_CORRECTION_QUEUE, true);
     }
 
     @Bean

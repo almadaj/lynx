@@ -2,7 +2,9 @@ package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.EssayCorrectionDetailDTO;
 import com.schoolar.lynx.domain.dto.EssayCorrectionSummaryDTO;
+import com.schoolar.lynx.domain.dto.EssayRubricCriterionDTO;
 import com.schoolar.lynx.domain.dto.EssayTeacherReviewRequestDTO;
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.EssayMapper;
@@ -57,6 +59,7 @@ public class EssayReviewService {
         LocalDateTime now = LocalDateTime.now();
         List<EssayCorrection> corrections = correctionRepository.findAll(
                 EssayCorrectionSpecification.reviewableBy(reviewerId, wholeCompanyIds, teacherCompanyIds, now)
+                        .and(EssayCorrectionSpecification.visibleInQueue())
                         .and(EssayCorrectionSpecification.filter(reviewStatus, search))
                         .and(EssayCorrectionSpecification.queueOrder()),
                 PageRequest.of(0, QUEUE_LIMIT)
@@ -77,11 +80,15 @@ public class EssayReviewService {
         UUID userId = authUserService.getId();
         EssayCorrection correction = getCorrection(id);
 
-        if (!correction.getStudent().getId().equals(userId) && !canReview(correction, userId)) {
+        if (correction.getStudent().getId().equals(userId)) {
+            return EssayMapper.toDetailDTO(correction, className(correction));
+        }
+
+        if (!canReview(correction, userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND);
         }
 
-        return EssayMapper.toDetailDTO(correction, className(correction));
+        return toReviewerDetailDTO(correction);
     }
 
     @Transactional
@@ -104,8 +111,16 @@ public class EssayReviewService {
             );
         }
 
+        // Com a IA em andamento, o pedido vira REQUESTED quando ela terminar
+        if (correction.getAiStatus() == EssayAiStatus.PENDING
+                && correction.getReviewStatus() == EssayReviewStatus.NOT_REQUESTED) {
+            correction.setRequestTeacherReview(true);
+            return EssayMapper.toDetailDTO(correction, className(correction));
+        }
+
         switch (correction.getReviewStatus()) {
             case NOT_REQUESTED -> {
+                correction.setRequestTeacherReview(true);
                 correction.setReviewStatus(EssayReviewStatus.REQUESTED);
                 correction.setReviewRequestedAt(LocalDateTime.now());
             }
@@ -118,6 +133,30 @@ public class EssayReviewService {
             );
         }
 
+        return EssayMapper.toDetailDTO(correction, className(correction));
+    }
+
+    /**
+     * O aluno marcou a correção do professor no envio, mas a IA falhou e ele respondeu que não
+     * quer mais enviar. Só desfaz a intenção: um pedido já feito (REQUESTED) não é cancelado aqui.
+     */
+    @Transactional
+    public EssayCorrectionDetailDTO declineReview(UUID id) {
+        UUID studentId = authUserService.getId();
+        EssayCorrection correction = getCorrection(id);
+
+        if (!correction.getStudent().getId().equals(studentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND);
+        }
+
+        if (correction.getReviewStatus() != EssayReviewStatus.NOT_REQUESTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "O pedido ao professor já foi enviado"
+            );
+        }
+
+        correction.setRequestTeacherReview(false);
         return EssayMapper.toDetailDTO(correction, className(correction));
     }
 
@@ -154,7 +193,7 @@ public class EssayReviewService {
         correction.setReviewedAt(LocalDateTime.now());
         correction.setReviewStatus(EssayReviewStatus.REVIEWED);
 
-        return EssayMapper.toDetailDTO(correction, className(correction));
+        return EssayMapper.toDetailDTO(correction, className(correction), EssayMapper.toRubricDTO(profile));
     }
 
     boolean canReview(EssayCorrection correction, UUID userId) {
@@ -174,6 +213,16 @@ public class EssayReviewService {
         return role.get().hasPermission(Role.HEADTEACHER)
                 || courseClassStudentRepository.existsStudentInActiveClassOfTeacher(
                 companyId, userId, correction.getStudent().getId(), LocalDateTime.now());
+    }
+
+    // O revisor recebe a grade do perfil, necessária quando a IA não deu os critérios
+    private EssayCorrectionDetailDTO toReviewerDetailDTO(EssayCorrection correction) {
+        List<EssayRubricCriterionDTO> rubric = profileRegistry
+                .find(correction.getProfileCode(), correction.getProfileVersion())
+                .map(EssayMapper::toRubricDTO)
+                .orElse(List.of());
+
+        return EssayMapper.toDetailDTO(correction, className(correction), rubric);
     }
 
     private EssayCorrection getCorrection(UUID id) {

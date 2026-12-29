@@ -1,5 +1,6 @@
 package com.schoolar.lynx.domain.dto;
 
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.enums.Language;
 
@@ -19,10 +20,12 @@ public record EssayCorrectionSummaryDTO(
         Language language,
         int attemptNumber,
         int wordCount,
-        double aiScore,
-        double score,
+        Double aiScore,
+        Double score,
         double maxScore,
         LocalDateTime correctedAt,
+        EssayAiStatus aiStatus,
+        LocalDateTime createdAt,
         EssayReviewStatus reviewStatus,
         LocalDateTime reviewRequestedAt
 ) {

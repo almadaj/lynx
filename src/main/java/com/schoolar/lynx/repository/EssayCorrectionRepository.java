@@ -1,5 +1,6 @@
 package com.schoolar.lynx.repository;
 
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.model.EssayCorrection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,7 +17,12 @@ import java.util.UUID;
 
 public interface EssayCorrectionRepository extends JpaRepository<EssayCorrection, UUID>, JpaSpecificationExecutor<EssayCorrection> {
 
-    long countByStudentIdAndCorrectedAtGreaterThanEqual(UUID studentId, LocalDateTime from);
+    // Uso da cota: pedidos à IA no período, menos os que falharam.
+    long countByStudentIdAndAiStatusNotAndAiRequestedAtGreaterThanEqual(
+            UUID studentId,
+            EssayAiStatus aiStatus,
+            LocalDateTime from
+    );
 
     @Query("""
     SELECT COALESCE(MAX(c.attemptNumber), 0)
@@ -28,6 +34,10 @@ public interface EssayCorrectionRepository extends JpaRepository<EssayCorrection
 
     @EntityGraph(attributePaths = {"student", "baseText", "reviewer"})
     Optional<EssayCorrection> findDetailedById(UUID id);
+
+    // Correção em segundo plano: o texto de base vai para a IA, o aluno e a instituição para a notificação.
+    @EntityGraph(attributePaths = {"student", "baseText", "company"})
+    Optional<EssayCorrection> findForProcessingById(UUID id);
 
     // A fila mostra aluno e texto de base: carrega junto para evitar N+1.
     @Override

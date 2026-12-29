@@ -1,5 +1,6 @@
 package com.schoolar.lynx.domain.dto;
 
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
@@ -12,6 +13,8 @@ import java.util.UUID;
 
 /**
  * Correção completa: resultado da IA e, se houver, a revisão do professor.
+ * Os campos da IA (aiScore, criteria, errors...) são nulos enquanto aiStatus não é COMPLETED;
+ * score também, até a IA ou o professor darem uma nota.
  */
 public record EssayCorrectionDetailDTO(
         UUID id,
@@ -24,8 +27,8 @@ public record EssayCorrectionDetailDTO(
         Language feedbackLanguage,
         int attemptNumber,
         int wordCount,
-        double aiScore,
-        double score,
+        Double aiScore,
+        Double score,
         double maxScore,
         boolean eliminatory,
         String profileCode,
@@ -33,6 +36,9 @@ public record EssayCorrectionDetailDTO(
         LanguageLevel targetLevel,
         LanguageLevel achievedLevel,
         LocalDateTime correctedAt,
+        EssayAiStatus aiStatus,
+        LocalDateTime createdAt,
+        boolean requestTeacherReview,
         EssayReviewStatus reviewStatus,
         LocalDateTime reviewRequestedAt,
         String instructions,
@@ -42,6 +48,8 @@ public record EssayCorrectionDetailDTO(
         List<EssayErrorResult> errors,
         List<String> revisionSuggestions,
         String generalFeedback,
-        EssayTeacherReviewDTO teacherReview
+        EssayTeacherReviewDTO teacherReview,
+        // Grade do perfil; só vem preenchida na tela de quem pode revisar
+        List<EssayRubricCriterionDTO> rubric
 ) {
 }

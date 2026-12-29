@@ -1,6 +1,7 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.EssayQuotaDTO;
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.repository.EssayCorrectionRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +40,7 @@ class EssayQuotaServiceTest {
     @Test
     void getQuota_shouldCountCorrectionsOfCurrentMonth() {
         when(authUserService.getId()).thenReturn(studentId);
-        when(correctionRepository.countByStudentIdAndCorrectedAtGreaterThanEqual(studentId, MONTH_START)).thenReturn(3L);
+        when(correctionRepository.countByStudentIdAndAiStatusNotAndAiRequestedAtGreaterThanEqual(studentId, EssayAiStatus.FAILED, MONTH_START)).thenReturn(3L);
 
         EssayQuotaDTO quota = service.getQuota();
 
@@ -50,7 +51,7 @@ class EssayQuotaServiceTest {
 
     @Test
     void requireAvailable_shouldReturn429WhenLimitIsReached() {
-        when(correctionRepository.countByStudentIdAndCorrectedAtGreaterThanEqual(studentId, MONTH_START)).thenReturn(10L);
+        when(correctionRepository.countByStudentIdAndAiStatusNotAndAiRequestedAtGreaterThanEqual(studentId, EssayAiStatus.FAILED, MONTH_START)).thenReturn(10L);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.requireAvailable(studentId));
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
@@ -58,7 +59,7 @@ class EssayQuotaServiceTest {
 
     @Test
     void requireAvailable_shouldPassBelowLimit() {
-        when(correctionRepository.countByStudentIdAndCorrectedAtGreaterThanEqual(studentId, MONTH_START)).thenReturn(9L);
+        when(correctionRepository.countByStudentIdAndAiStatusNotAndAiRequestedAtGreaterThanEqual(studentId, EssayAiStatus.FAILED, MONTH_START)).thenReturn(9L);
 
         assertDoesNotThrow(() -> service.requireAvailable(studentId));
     }

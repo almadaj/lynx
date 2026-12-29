@@ -1,6 +1,7 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.EssayQuotaDTO;
+import com.schoolar.lynx.domain.enums.EssayAiStatus;
 import com.schoolar.lynx.repository.EssayCorrectionRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,8 +17,9 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Cota mensal de redações por aluno, no mês civil. O uso é a contagem das correções gravadas,
- * então uma chamada à IA que falha não gasta cota.
+ * Cota mensal de redações por aluno, no mês civil. O uso é a contagem dos pedidos à IA no mês
+ * (envios e novas tentativas), menos os que falharam: uma correção que falha não gasta cota.
+ * Uma correção ainda em andamento conta, para o aluno não passar do limite enquanto espera.
  */
 @Service
 public class EssayQuotaService {
@@ -73,6 +75,10 @@ public class EssayQuotaService {
 
     private long used(UUID studentId, LocalDate firstDay) {
         LocalDateTime from = firstDay.atStartOfDay();
-        return correctionRepository.countByStudentIdAndCorrectedAtGreaterThanEqual(studentId, from);
+        return correctionRepository.countByStudentIdAndAiStatusNotAndAiRequestedAtGreaterThanEqual(
+                studentId,
+                EssayAiStatus.FAILED,
+                from
+        );
     }
 }

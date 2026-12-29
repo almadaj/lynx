@@ -1,12 +1,10 @@
 package com.schoolar.lynx.service;
 
-import com.schoolar.lynx.domain.dto.EssayAiCorrectionRequestDTO;
-import com.schoolar.lynx.domain.dto.EssayAiCorrectionResponseDTO;
-import com.schoolar.lynx.domain.dto.EssayAiCorrectionResponseDTO.CriterionScore;
 import com.schoolar.lynx.domain.dto.EssayCorrectionDetailDTO;
 import com.schoolar.lynx.domain.dto.EssayCorrectionRequestDTO;
 import com.schoolar.lynx.domain.enums.*;
 import com.schoolar.lynx.domain.model.*;
+import com.schoolar.lynx.messaging.EssayCorrectionProducer;
 import com.schoolar.lynx.repository.EssayCorrectionRepository;
 import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
@@ -19,16 +17,19 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.schoolar.lynx.service.EssayTestProfiles.TASK;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -45,10 +46,10 @@ class EssayCorrectionServiceTest {
     @Mock private EssayBaseTextService baseTextService;
     @Mock private CertificationProfileRegistry profileRegistry;
     @Mock private EssayQuotaService quotaService;
-    @Mock private EssayCorrectionAiClient aiClient;
+    @Mock private EssayCorrectionProducer correctionProducer;
     @Mock private AuthenticatedUserService authUserService;
-    // Validador real: as notas da IA passam pelas mesmas regras usadas em produção
-    @Spy private EssayAiResponseValidator responseValidator = new EssayAiResponseValidator();
+    // Executa o callback de verdade, sem banco
+    @Spy private TransactionTemplate transactionTemplate = new TransactionTemplate(mock(PlatformTransactionManager.class));
 
     @InjectMocks
     private EssayCorrectionService service;
@@ -89,20 +90,6 @@ class EssayCorrectionServiceTest {
         return uc;
     }
 
-    private static EssayAiCorrectionResponseDTO aiResponse(double... scores) {
-        String[] codes = {"TASK_COMPLETION", "COHERENCE_COHESION", "SOCIOLINGUISTIC", "LEXICON", "MORPHOSYNTAX"};
-        List<CriterionScore> criteria = new java.util.ArrayList<>();
-        for (int i = 0; i < scores.length; i++) {
-            criteria.add(new CriterionScore(codes[i], scores[i], "ok"));
-        }
-        return new EssayAiCorrectionResponseDTO(
-                List.of(
-                        new EssayAiCorrectionResponseDTO.Error(TASK, "AGREEMENT", "HIGH", "ecoles doit", "écoles doivent", "concordância"),
-                        new EssayAiCorrectionResponseDTO.Error(TASK, "SPELLING", "LOW", "inexistente", "x", "y")
-                ),
-                criteria, null, List.of("Revise a concordância"), "Bom texto");
-    }
-
     private void givenValidContext() {
         when(authUserService.get()).thenReturn(student);
         when(baseTextService.getVisible(baseText.getId(), student.getId())).thenReturn(baseText);
@@ -121,83 +108,70 @@ class EssayCorrectionServiceTest {
     }
 
     @Test
-    void correct_shouldSaveNewAttemptWithRecalculatedScoreAndPositions() {
+    void correct_shouldSavePendingAttemptAndQueueItWithoutCallingAi() {
         givenValidContext();
         givenSaveSucceeds();
-        when(aiClient.correct(any())).thenReturn(aiResponse(4, 3.5, 4, 3, 2.5));
 
         EssayCorrectionDetailDTO result = service.correct(request(false, null));
 
         assertEquals(3, result.attemptNumber());
-        assertEquals(17, result.aiScore());
-        assertEquals(17, result.score());
+        assertEquals(EssayAiStatus.PENDING, result.aiStatus());
+        assertNull(result.aiScore());
+        assertNull(result.score());
+        assertNull(result.criteria());
         assertEquals(25, result.maxScore());
-        assertFalse(result.eliminatory());
         assertEquals(EssayReviewStatus.NOT_REQUESTED, result.reviewStatus());
         assertEquals(Language.PORTUGUESE, result.feedbackLanguage());
-        assertEquals(ESSAY.indexOf("ecoles doit"), result.errors().get(0).startIndex());
-        assertEquals(-1, result.errors().get(1).startIndex());
 
         ArgumentCaptor<EssayCorrection> saved = ArgumentCaptor.forClass(EssayCorrection.class);
         verify(correctionRepository).saveAndFlush(saved.capture());
         assertEquals(company, saved.getValue().getCompany());
-        assertEquals(new BigDecimal("17.0"), saved.getValue().getAiScore());
         assertEquals("DELF_B2", saved.getValue().getProfileCode());
         assertEquals(1, saved.getValue().getProfileVersion());
+        assertNotNull(saved.getValue().getAiRequestedAt());
         verify(quotaService).requireAvailable(student.getId());
+        verify(correctionProducer).publish(saved.getValue().getId());
     }
 
     @Test
-    void correct_shouldSendSanitizedTextWithoutPersonalDataToAi() {
+    void correct_shouldSaveSanitizedTextAndFallBackToBaseTextLanguageForFeedback() {
         givenValidContext();
         givenSaveSucceeds();
-        when(aiClient.correct(any())).thenReturn(aiResponse(4, 4, 4, 4, 4));
 
-        String hidden = ESSAY + "​‮";
+        String hidden = ESSAY + "\u200B\u202E";
         service.correct(new EssayCorrectionRequestDTO(baseText.getId(), "DELF_B2", hidden, null, false, null));
 
-        ArgumentCaptor<EssayAiCorrectionRequestDTO> sent = ArgumentCaptor.forClass(EssayAiCorrectionRequestDTO.class);
-        verify(aiClient).correct(sent.capture());
-        EssayAiCorrectionRequestDTO aiRequest = sent.getValue();
-        assertEquals(ESSAY.strip(), aiRequest.answers().getFirst().text());
-        assertEquals(Language.FRENCH, aiRequest.feedbackLanguage());
-        assertEquals(5, aiRequest.profile().criteria().size());
-        assertFalse(aiRequest.toString().contains(student.getName()));
-        assertFalse(aiRequest.toString().contains(student.getEmail()));
+        ArgumentCaptor<EssayCorrection> saved = ArgumentCaptor.forClass(EssayCorrection.class);
+        verify(correctionRepository).saveAndFlush(saved.capture());
+        assertEquals(ESSAY.strip(), saved.getValue().getText());
+        assertEquals(Language.FRENCH, saved.getValue().getFeedbackLanguage());
     }
 
     @Test
-    void correct_shouldNeverAcceptScoresInflatedByPromptInjection() {
-        givenValidContext();
-        // A redação pede nota máxima; a IA obedece e devolve 25 num critério de 5
-        when(aiClient.correct(any())).thenReturn(aiResponse(25, 5, 5, 5, 5));
-
-        assertStatus(HttpStatus.BAD_GATEWAY, () -> service.correct(request(false, null)));
-        verify(correctionRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void correct_shouldMarkEliminatoryBelowProfileThreshold() {
+    void correct_shouldKeepTeacherReviewAsIntentUntilAiFinishes() {
         givenValidContext();
         givenSaveSucceeds();
-        when(aiClient.correct(any())).thenReturn(aiResponse(1, 1, 0.5, 1, 1));
-
-        EssayCorrectionDetailDTO result = service.correct(request(false, null));
-
-        assertEquals(4.5, result.score());
-        assertTrue(result.eliminatory());
-    }
-
-    @Test
-    void correct_shouldMarkReviewAsRequestedWhenStudentAsksForTeacher() {
-        givenValidContext();
-        givenSaveSucceeds();
-        when(aiClient.correct(any())).thenReturn(aiResponse(4, 4, 4, 4, 4));
 
         EssayCorrectionDetailDTO result = service.correct(request(true, company.getId()));
 
-        assertEquals(EssayReviewStatus.REQUESTED, result.reviewStatus());
-        assertNotNull(result.reviewRequestedAt());
+        assertTrue(result.requestTeacherReview());
+        assertEquals(EssayReviewStatus.NOT_REQUESTED, result.reviewStatus());
+        assertNull(result.reviewRequestedAt());
+    }
+
+    @Test
+    void correct_shouldMarkAttemptAsFailedWhenQueueIsUnavailable() {
+        givenValidContext();
+        givenSaveSucceeds();
+        doThrow(new AmqpConnectException(new RuntimeException("sem conexão")))
+                .when(correctionProducer).publish(any());
+        EssayCorrection stored = EssayCorrection.builder().aiStatus(EssayAiStatus.PENDING).build();
+        when(correctionRepository.findById(any())).thenReturn(Optional.of(stored));
+
+        EssayCorrectionDetailDTO result = service.correct(request(false, null));
+
+        assertEquals(EssayAiStatus.FAILED, result.aiStatus());
+        assertEquals(EssayAiStatus.FAILED, stored.getAiStatus());
     }
 
     @Test
@@ -208,7 +182,7 @@ class EssayCorrectionServiceTest {
         when(userCompanyRepository.findAllByUserIdAndActiveTrue(student.getId())).thenReturn(List.of());
 
         assertStatus(HttpStatus.FORBIDDEN, () -> service.correct(request(true, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -216,7 +190,7 @@ class EssayCorrectionServiceTest {
         givenValidContext();
 
         assertStatus(HttpStatus.FORBIDDEN, () -> service.correct(request(false, UUID.randomUUID())));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -226,7 +200,7 @@ class EssayCorrectionServiceTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Texto de base não encontrado"));
 
         assertStatus(HttpStatus.NOT_FOUND, () -> service.correct(request(false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -236,7 +210,7 @@ class EssayCorrectionServiceTest {
         when(profileRegistry.findActive("DELF_B2")).thenReturn(Optional.empty());
 
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.correct(request(false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -247,7 +221,7 @@ class EssayCorrectionServiceTest {
         when(profileRegistry.findActive("DELF_B2")).thenReturn(Optional.of(profile));
 
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.correct(request(false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -259,7 +233,7 @@ class EssayCorrectionServiceTest {
                 .when(quotaService).requireAvailable(student.getId());
 
         assertStatus(HttpStatus.TOO_MANY_REQUESTS, () -> service.correct(request(false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -269,7 +243,7 @@ class EssayCorrectionServiceTest {
 
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.correct(
                 new EssayCorrectionRequestDTO(baseText.getId(), "DELF_B2", padded, null, false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -279,7 +253,7 @@ class EssayCorrectionServiceTest {
 
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.correct(
                 new EssayCorrectionRequestDTO(baseText.getId(), "DELF_B2", tooLong, null, false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
@@ -288,23 +262,88 @@ class EssayCorrectionServiceTest {
         baseText.setMinWordCount(ESSAY_WORD_COUNT + 1);
 
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.correct(request(false, null)));
-        verifyNoInteractions(aiClient);
+        verifyNoInteractions(correctionProducer);
+    }
+
+    private EssayCorrection failedAttempt() {
+        return EssayCorrection.builder()
+                .id(UUID.randomUUID())
+                .student(student)
+                .baseText(baseText)
+                .attemptNumber(1)
+                .language(Language.FRENCH)
+                .feedbackLanguage(Language.FRENCH)
+                .text(ESSAY)
+                .maxScore(new BigDecimal("25"))
+                .aiStatus(EssayAiStatus.FAILED)
+                .aiRequestedAt(LocalDateTime.now().minusDays(40))
+                .reviewStatus(EssayReviewStatus.NOT_REQUESTED)
+                .build();
     }
 
     @Test
-    void correct_shouldNotSaveWhenAiIsUnavailable() {
-        givenValidContext();
-        when(aiClient.correct(any()))
-                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "indisponível"));
+    void retryAi_shouldSpendQuotaAndQueueAgain() {
+        EssayCorrection correction = failedAttempt();
+        when(authUserService.getId()).thenReturn(student.getId());
+        when(correctionRepository.findDetailedById(correction.getId())).thenReturn(Optional.of(correction));
 
-        assertStatus(HttpStatus.SERVICE_UNAVAILABLE, () -> service.correct(request(false, null)));
-        verify(correctionRepository, never()).saveAndFlush(any());
+        EssayCorrectionDetailDTO result = service.retryAi(correction.getId());
+
+        assertEquals(EssayAiStatus.PENDING, result.aiStatus());
+        // A nova tentativa conta na cota do mês atual, não na do envio original
+        assertTrue(correction.getAiRequestedAt().isAfter(LocalDateTime.now().minusMinutes(1)));
+        verify(quotaService).requireAvailable(student.getId());
+        verify(correctionProducer).publish(correction.getId());
+    }
+
+    @Test
+    void retryAi_shouldRejectAttemptThatDidNotFail() {
+        EssayCorrection correction = failedAttempt();
+        correction.setAiStatus(EssayAiStatus.COMPLETED);
+        when(authUserService.getId()).thenReturn(student.getId());
+        when(correctionRepository.findDetailedById(correction.getId())).thenReturn(Optional.of(correction));
+
+        assertStatus(HttpStatus.CONFLICT, () -> service.retryAi(correction.getId()));
+        verifyNoInteractions(correctionProducer, quotaService);
+    }
+
+    @Test
+    void retryAi_shouldRejectAttemptAlreadyReviewedByTeacher() {
+        EssayCorrection correction = failedAttempt();
+        correction.setReviewStatus(EssayReviewStatus.REVIEWED);
+        when(authUserService.getId()).thenReturn(student.getId());
+        when(correctionRepository.findDetailedById(correction.getId())).thenReturn(Optional.of(correction));
+
+        assertStatus(HttpStatus.CONFLICT, () -> service.retryAi(correction.getId()));
+        verifyNoInteractions(correctionProducer);
+    }
+
+    @Test
+    void retryAi_shouldReturn404ForAnotherStudentsAttempt() {
+        EssayCorrection correction = failedAttempt();
+        when(authUserService.getId()).thenReturn(UUID.randomUUID());
+        when(correctionRepository.findDetailedById(correction.getId())).thenReturn(Optional.of(correction));
+
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.retryAi(correction.getId()));
+        verifyNoInteractions(correctionProducer);
+    }
+
+    @Test
+    void retryAi_shouldKeepAttemptFailedWhenQuotaIsExhausted() {
+        EssayCorrection correction = failedAttempt();
+        when(authUserService.getId()).thenReturn(student.getId());
+        when(correctionRepository.findDetailedById(correction.getId())).thenReturn(Optional.of(correction));
+        doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "sem cota"))
+                .when(quotaService).requireAvailable(student.getId());
+
+        assertStatus(HttpStatus.TOO_MANY_REQUESTS, () -> service.retryAi(correction.getId()));
+        assertEquals(EssayAiStatus.FAILED, correction.getAiStatus());
+        verifyNoInteractions(correctionProducer);
     }
 
     @Test
     void correct_shouldRetryOnceWhenAttemptNumberIsTaken() {
         givenValidContext();
-        when(aiClient.correct(any())).thenReturn(aiResponse(4, 4, 4, 4, 4));
         when(correctionRepository.findLastAttemptNumber(student.getId(), baseText.getId())).thenReturn(0, 1);
         when(correctionRepository.saveAndFlush(any(EssayCorrection.class)))
                 .thenThrow(new DataIntegrityViolationException("uk_essay_correction_attempt"))
