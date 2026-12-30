@@ -70,4 +70,12 @@ public class CourseClass {
             cascade = CascadeType.ALL,
             orphanRemoval = true)
     private List<CourseClassStudent> students = new ArrayList<>();
+
+    @OneToMany(mappedBy = "courseClass",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true)
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<CourseClassSchedule> schedules = new ArrayList<>();
 }
