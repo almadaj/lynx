@@ -5,6 +5,7 @@ import com.schoolar.lynx.domain.dto.CourseClassResponseDTO;
 import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
 import com.schoolar.lynx.domain.dto.CourseClassUpdateDTO;
 import com.schoolar.lynx.domain.dto.StudentDTO;
+import com.schoolar.lynx.domain.enums.CourseClassStatus;
 import com.schoolar.lynx.service.CourseClassService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -43,8 +44,10 @@ public class CourseClassController {
     }
 
     @GetMapping("/my")
-    public List<CourseClassSummaryDTO> getMyClassCourses(){
-       return service.findMyCourseClasses();
+    public List<CourseClassSummaryDTO> getMyClassCourses(
+            @RequestParam(defaultValue = "ACTIVE") CourseClassStatus status
+    ){
+       return service.findMyCourseClasses(status);
     }
 
     @GetMapping("/company/{companyId}")

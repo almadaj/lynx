@@ -5,7 +5,9 @@ import com.schoolar.lynx.domain.dto.CourseClassResponseDTO;
 import com.schoolar.lynx.domain.dto.CourseClassScheduleDTO;
 import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
 import com.schoolar.lynx.domain.dto.CourseClassUpdateDTO;
+import com.schoolar.lynx.domain.dto.UserCompanyResponse;
 import com.schoolar.lynx.domain.dto.StudentDTO;
+import com.schoolar.lynx.domain.enums.CourseClassStatus;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.CourseClass;
@@ -38,6 +40,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,6 +66,9 @@ class CourseClassServiceTest {
 
     @Mock
     private AuthenticatedUserService authenticatedUserService;
+
+    @Mock
+    private UserCompanyService userCompanyService;
 
     @Mock
     private CompanyAuthorizationService authorizationService;
@@ -375,6 +381,138 @@ class CourseClassServiceTest {
                 result.get(0).getSchedules().stream().map(CourseClassScheduleDTO::getDayOfWeek).toList());
         assertTrue(result.get(1).getSchedules().isEmpty());
         verify(scheduleRepository, times(1)).findByCourseClassIdIn(any());
+    }
+
+    @Test
+    void findByIdShouldAllowTeacherToViewEndedClass() {
+        CourseClass course = courseClassWithStudent(activeStudent());
+        course.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseRepository.findByIdWithStudents(course.getId())).thenReturn(Optional.of(course));
+        when(authorizationService.getRole(companyId)).thenReturn(Role.TEACHER);
+
+        CourseClassResponseDTO result = service.findById(course.getId());
+
+        assertEquals(course.getId(), result.getId());
+    }
+
+    @Test
+    void findByIdShouldRejectEnrolledStudentOnEndedClass() {
+        CourseClass course = courseClassWithStudent(activeStudent());
+        course.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseRepository.findByIdWithStudents(course.getId())).thenReturn(Optional.of(course));
+        when(authorizationService.getRole(companyId)).thenReturn(Role.STUDENT);
+        when(authenticatedUserService.getId()).thenReturn(loggedUserId);
+        when(courseClassStudentRepository.existsByCourseClassIdAndStudentId(course.getId(), loggedUserId))
+                .thenReturn(true);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.findById(course.getId()));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    @Test
+    void findStudentsShouldRejectEnrolledStudentOnEndedClass() {
+        CourseClass course = courseClassWithStudent(activeStudent());
+        course.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseRepository.findByIdWithStudents(course.getId())).thenReturn(Optional.of(course));
+        when(authorizationService.getRole(companyId)).thenReturn(Role.STUDENT);
+        when(authenticatedUserService.getId()).thenReturn(loggedUserId);
+        when(courseClassStudentRepository.existsByCourseClassIdAndStudentId(course.getId(), loggedUserId))
+                .thenReturn(true);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.findStudentsByCourseClass(course.getId()));
+    }
+
+    @Test
+    void updateShouldRequireHeadteacherOnActiveClass() {
+        CourseClass course = courseClass();
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setName("Outro nome");
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        service.update(course.getId(), dto);
+
+        verify(authorizationService).require(Role.HEADTEACHER, companyId);
+    }
+
+    @Test
+    void updateShouldRequirePrincipalOnEndedClass() {
+        CourseClass course = courseClass();
+        course.setStartDate(LocalDateTime.now().minusDays(60));
+        course.setEndDate(LocalDateTime.now().minusDays(1));
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setName("Outro nome");
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).require(Role.PRINCIPAL, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals("English A1 - Turma 01", course.getName());
+    }
+
+    @Test
+    void findMyCourseClassesShouldReturnActiveClassesForStudents() {
+        User student = activeStudent();
+        when(authenticatedUserService.get()).thenReturn(student);
+        when(userCompanyService.getMyCompaniesAndRoles()).thenReturn(List.of(membership(Role.STUDENT)));
+        when(courseRepository.findActiveClassesByStudentIdAndCompanyId(eq(student.getId()), eq(companyId), any()))
+                .thenReturn(List.of(courseClass()));
+
+        List<CourseClassSummaryDTO> result = service.findMyCourseClasses(CourseClassStatus.ACTIVE);
+
+        assertEquals(1, result.size());
+    }
+
+    @Test
+    void findMyCourseClassesShouldNotReturnEndedClassesToStudents() {
+        when(authenticatedUserService.get()).thenReturn(activeStudent());
+        when(userCompanyService.getMyCompaniesAndRoles()).thenReturn(List.of(membership(Role.STUDENT)));
+
+        List<CourseClassSummaryDTO> result = service.findMyCourseClasses(CourseClassStatus.INACTIVE);
+
+        assertTrue(result.isEmpty());
+        verifyNoInteractions(courseRepository);
+    }
+
+    @Test
+    void findMyCourseClassesShouldFilterTeacherClassesByStatus() {
+        User loggedTeacher = teacher;
+        CourseClass ended = courseClass();
+        ended.setEndDate(LocalDateTime.now().minusDays(1));
+        when(authenticatedUserService.get()).thenReturn(loggedTeacher);
+        when(userCompanyService.getMyCompaniesAndRoles()).thenReturn(List.of(membership(Role.TEACHER)));
+        when(courseRepository.findByTeacherIdAndCompanyIdAndActive(
+                eq(loggedTeacher.getId()), eq(companyId), eq(false), any()))
+                .thenReturn(List.of(ended));
+
+        List<CourseClassSummaryDTO> result = service.findMyCourseClasses(CourseClassStatus.INACTIVE);
+
+        assertEquals(1, result.size());
+    }
+
+    @Test
+    void findMyCourseClassesShouldFilterCompanyClassesByStatusForManagers() {
+        when(authenticatedUserService.get()).thenReturn(teacher);
+        when(userCompanyService.getMyCompaniesAndRoles()).thenReturn(List.of(membership(Role.HEADTEACHER)));
+        when(courseRepository.findByCompanyIdAndActive(eq(companyId), eq(true), any()))
+                .thenReturn(List.of(courseClass()));
+
+        List<CourseClassSummaryDTO> result = service.findMyCourseClasses(CourseClassStatus.ACTIVE);
+
+        assertEquals(1, result.size());
+        verify(courseRepository).findByCompanyIdAndActive(eq(companyId), eq(true), any());
+    }
+
+    private UserCompanyResponse membership(Role role) {
+        UserCompanyResponse membership = new UserCompanyResponse();
+        membership.setCompanyId(companyId);
+        membership.setRole(role);
+        return membership;
     }
 
     private CourseClassScheduleDTO schedule(DayOfWeek day, int startHour, int endHour) {

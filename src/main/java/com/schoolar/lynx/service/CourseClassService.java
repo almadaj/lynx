@@ -1,6 +1,7 @@
 package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.*;
+import com.schoolar.lynx.domain.enums.CourseClassStatus;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.CourseClassMapper;
 import com.schoolar.lynx.domain.model.Company;
@@ -100,14 +101,6 @@ public class CourseClassService {
 
         requireCourseClassAccess(course);
 
-        if (course.getEndDate() != null &&
-                course.getEndDate().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Turma está desativada"
-            );
-        }
-
         return toResponse(course);
     }
 
@@ -120,7 +113,7 @@ public class CourseClassService {
                 ));
 
         Company company = course.getCompany();
-        authorizationService.require(Role.HEADTEACHER, company.getId());
+        authorizationService.require(course.requiredRoleToManage(), company.getId());
 
         validateDateRange(
                 dto.getStartDate() != null ? dto.getStartDate() : course.getStartDate(),
@@ -197,9 +190,15 @@ public class CourseClassService {
         courseRepository.deleteById(id);
     }
 
+    /**
+     * Aluno só recebe turmas ativas: pedir as encerradas não retorna nada para os vínculos de aluno.
+     * TEACHER e acima escolhem entre ativas e encerradas.
+     */
     @Transactional(readOnly = true)
-    public List<CourseClassSummaryDTO> findMyCourseClasses() {
+    public List<CourseClassSummaryDTO> findMyCourseClasses(CourseClassStatus status) {
         User loggedUser = authenticatedUserService.get();
+        boolean active = status == CourseClassStatus.ACTIVE;
+        LocalDateTime now = LocalDateTime.now();
 
         List<UserCompanyResponse> companies =
                 userCompanyService.getMyCompaniesAndRoles();
@@ -208,22 +207,32 @@ public class CourseClassService {
 
         for (UserCompanyResponse company : companies) {
             switch (company.getRole()) {
-                case Role.STUDENT -> classes.addAll(
-                        courseRepository.findClassesByStudentId(
-                                loggedUser.getId()
-                        )
-                );
+                case Role.STUDENT -> {
+                    if (active) {
+                        classes.addAll(
+                                courseRepository.findActiveClassesByStudentIdAndCompanyId(
+                                        loggedUser.getId(),
+                                        company.getCompanyId(),
+                                        now
+                                )
+                        );
+                    }
+                }
 
                 case Role.TEACHER -> classes.addAll(
-                        courseRepository.findByTeacherIdAndCompanyId(
+                        courseRepository.findByTeacherIdAndCompanyIdAndActive(
                                 loggedUser.getId(),
-                                company.getCompanyId()
+                                company.getCompanyId(),
+                                active,
+                                now
                         )
                 );
 
                 case Role.HEADTEACHER, Role.ADMIN, Role.PRINCIPAL -> classes.addAll(
-                        courseRepository.findByCompanyIdWithTeacher(
-                                company.getCompanyId()
+                        courseRepository.findByCompanyIdAndActive(
+                                company.getCompanyId(),
+                                active,
+                                now
                         )
                 );
             }
@@ -351,8 +360,8 @@ public class CourseClassService {
     }
 
     /**
-     * Membros da instituição a partir de TEACHER veem qualquer turma dela;
-     * alunos veem apenas as turmas em que estão matriculados.
+     * Membros da instituição a partir de TEACHER veem qualquer turma dela, inclusive encerradas;
+     * alunos veem apenas as turmas ativas em que estão matriculados.
      */
     private void requireCourseClassAccess(CourseClass course) {
         Role role = authorizationService.getRole(course.getCompany().getId());
@@ -368,6 +377,10 @@ public class CourseClassService {
 
         if (!enrolled) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário sem autorização");
+        }
+
+        if (!course.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Turma encerrada");
         }
     }
 

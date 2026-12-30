@@ -36,14 +36,14 @@ public class CourseClassStudentsService {
 
     /**
      * Matrícula em lote, tudo ou nada: se algum aluno for inválido, nenhum é matriculado.
+     * Em turma encerrada, apenas a direção (PRINCIPAL ou acima) pode matricular.
      */
     @Transactional
     public void addStudents(UUID classId, List<UUID> userIds) {
         CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
         UUID companyId = courseClass.getCompany().getId();
 
-        authorizationService.require(Role.HEADTEACHER, companyId);
-        requireActive(courseClass, "Turma está desativada");
+        authorizationService.require(courseClass.requiredRoleToManage(), companyId);
 
         List<UUID> studentIds = userIds.stream().distinct().toList();
 
@@ -95,7 +95,7 @@ public class CourseClassStudentsService {
     public void removeStudent(UUID classId, UUID studentId) {
         CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
 
-        authorizationService.require(Role.HEADTEACHER, courseClass.getCompany().getId());
+        authorizationService.require(courseClass.requiredRoleToManage(), courseClass.getCompany().getId());
 
         CourseClassStudent enrollment = repository
                 .findByCourseClassIdAndStudentId(classId, studentId)
@@ -111,7 +111,7 @@ public class CourseClassStudentsService {
     public void transferStudent(UUID classId, UUID studentId, UUID newClassId){
         CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
 
-        authorizationService.require(Role.HEADTEACHER, courseClass.getCompany().getId());
+        authorizationService.require(courseClass.requiredRoleToManage(), courseClass.getCompany().getId());
 
         CourseClass newCourseClass = findCourseClass(newClassId, "Turma destino não encontrada");
 
@@ -121,6 +121,8 @@ public class CourseClassStudentsService {
                     "Turma destino pertence a outra instituição"
             );
         }
+
+        authorizationService.require(newCourseClass.requiredRoleToManage(), newCourseClass.getCompany().getId());
 
         CourseClassStudent enrollment = repository
                 .findByCourseClassIdAndStudentId(classId, studentId)
@@ -143,9 +145,6 @@ public class CourseClassStudentsService {
             );
         }
 
-        requireActive(courseClass, "Turma está desativada");
-        requireActive(newCourseClass, "Turma destino está desativada");
-
         enrollment.setCourseClass(newCourseClass);
         repository.save(enrollment);
     }
@@ -156,12 +155,5 @@ public class CourseClassStudentsService {
                         HttpStatus.NOT_FOUND,
                         notFoundMessage
                 ));
-    }
-
-    private void requireActive(CourseClass courseClass, String message) {
-        if (courseClass.getEndDate() != null &&
-                courseClass.getEndDate().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
-        }
     }
 }

@@ -134,14 +134,34 @@ class CourseClassStudentsServiceTest {
     }
 
     @Test
-    void addStudentsShouldRejectEndedClass() {
+    void addStudentsShouldRequirePrincipalOnEndedClass() {
         courseClass.setEndDate(LocalDateTime.now().minusDays(1));
         when(courseClassRepository.findById(courseClass.getId())).thenReturn(Optional.of(courseClass));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).require(Role.PRINCIPAL, companyId);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.addStudents(courseClass.getId(), List.of(UUID.randomUUID())));
 
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(authorizationService, never()).require(Role.HEADTEACHER, companyId);
+        verifyNoInteractions(userCompanyRepository);
+    }
+
+    @Test
+    void addStudentsShouldAllowPrincipalOnEndedClass() {
+        UUID student = UUID.randomUUID();
+        courseClass.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseClassRepository.findById(courseClass.getId())).thenReturn(Optional.of(courseClass));
+        when(userCompanyRepository.findActiveMemberIdsByRole(eq(companyId), eq(Role.STUDENT), anyCollection()))
+                .thenReturn(List.of(student));
+        when(repository.findEnrolledStudentIds(eq(courseClass.getId()), anyCollection())).thenReturn(List.of());
+        when(userRepository.getReferenceById(student)).thenReturn(user(student));
+
+        service.addStudents(courseClass.getId(), List.of(student));
+
+        verify(authorizationService).require(Role.PRINCIPAL, companyId);
+        verify(repository).saveAll(any());
     }
 
     @Test
@@ -184,6 +204,37 @@ class CourseClassStudentsServiceTest {
         service.removeStudent(courseClass.getId(), student);
 
         verify(repository).delete(enrollment);
+    }
+
+    @Test
+    void removeStudentShouldRequirePrincipalOnEndedClass() {
+        courseClass.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseClassRepository.findById(courseClass.getId())).thenReturn(Optional.of(courseClass));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).require(Role.PRINCIPAL, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.removeStudent(courseClass.getId(), UUID.randomUUID()));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    void transferStudentShouldRequirePrincipalWhenDestinationIsEnded() {
+        CourseClass destination = courseClass(company, 10);
+        destination.setEndDate(LocalDateTime.now().minusDays(1));
+        when(courseClassRepository.findById(courseClass.getId())).thenReturn(Optional.of(courseClass));
+        when(courseClassRepository.findById(destination.getId())).thenReturn(Optional.of(destination));
+        lenient().doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).require(Role.PRINCIPAL, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.transferStudent(courseClass.getId(), UUID.randomUUID(), destination.getId()));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(authorizationService).require(Role.HEADTEACHER, companyId);
+        verify(repository, never()).save(any());
     }
 
     @Test
