@@ -4,11 +4,10 @@ import com.schoolar.lynx.domain.dto.StudentsToCourseClassDTO;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.model.CourseClass;
 import com.schoolar.lynx.domain.model.CourseClassStudent;
-import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.repository.CourseClassRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
+import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
-import com.schoolar.lynx.security.AuthenticatedUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -24,86 +26,76 @@ public class CourseClassStudentsService {
     private final CourseClassStudentRepository repository;
     private final CourseClassRepository courseClassRepository;
     private final UserRepository userRepository;
-    private final AuthenticatedUserService authService;
+    private final UserCompanyRepository userCompanyRepository;
     private final CompanyAuthorizationService authorizationService;
 
     @Transactional
     public void addStudent(UUID classId, StudentsToCourseClassDTO dto) {
-        User loggedUser = authService.get();
+        addStudents(classId, List.of(dto.getUserId()));
+    }
 
-        CourseClass courseClass = courseClassRepository.findById(classId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Turma não encontrada"
-                ));
+    /**
+     * Matrícula em lote, tudo ou nada: se algum aluno for inválido, nenhum é matriculado.
+     */
+    @Transactional
+    public void addStudents(UUID classId, List<UUID> userIds) {
+        CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
+        UUID companyId = courseClass.getCompany().getId();
 
-        authorizationService.require(Role.HEADTEACHER, courseClass.getCompany().getId());
+        authorizationService.require(Role.HEADTEACHER, companyId);
+        requireActive(courseClass, "Turma está desativada");
 
-        if (!loggedUser.getId().equals(courseClass.getTeacher().getId()) &&
-                !loggedUser.getId().equals(courseClass.getCompany().getPrincipalTeacher().getId())
-        ){
+        List<UUID> studentIds = userIds.stream().distinct().toList();
+
+        Set<UUID> companyStudents = new HashSet<>(
+                userCompanyRepository.findActiveMemberIdsByRole(companyId, Role.STUDENT, studentIds)
+        );
+        List<UUID> notStudents = studentIds.stream()
+                .filter(id -> !companyStudents.contains(id))
+                .toList();
+
+        if (!notStudents.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Somente professor da disciplina ou coordenador podem fazer alterações"
+                    HttpStatus.BAD_REQUEST,
+                    "Usuários não são alunos ativos desta instituição: " + notStudents
             );
         }
 
-        User student = userRepository.findById(dto.getUserId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Aluno não encontrado"
-                ));
+        List<UUID> alreadyEnrolled = repository.findEnrolledStudentIds(classId, studentIds);
 
-        if(courseClass.getStudents().size() >= courseClass.getMaxStudents()){
+        if (!alreadyEnrolled.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Aluno já cadastrado nessa turma: " + alreadyEnrolled
+            );
+        }
+
+        if (repository.countByCourseClassId(classId) + studentIds.size() > courseClass.getMaxStudents()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Turma já atingiu o limite de alunos"
             );
         }
 
-        if (courseClass.getEndDate() != null &&
-                courseClass.getEndDate().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Turma está desativada"
-            );
-        }
+        LocalDateTime now = LocalDateTime.now();
+        List<CourseClassStudent> enrollments = studentIds.stream()
+                .map(studentId -> {
+                    CourseClassStudent enrollment = new CourseClassStudent();
+                    enrollment.setCourseClass(courseClass);
+                    enrollment.setStudent(userRepository.getReferenceById(studentId));
+                    enrollment.setEnrollmentDate(now);
+                    return enrollment;
+                })
+                .toList();
 
-        if (repository.existsByCourseClassIdAndStudentId(classId, student.getId())){
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Aluno já cadastrado nessa turma"
-            );
-        }
-
-        CourseClassStudent enrollment = new CourseClassStudent();
-        enrollment.setCourseClass(courseClass);
-        enrollment.setStudent(student);
-        enrollment.setEnrollmentDate(LocalDateTime.now());
-
-        repository.save(enrollment);
+        repository.saveAll(enrollments);
     }
 
     @Transactional
     public void removeStudent(UUID classId, UUID studentId) {
-        User loggedUser = authService.get();
-
-        CourseClass courseClass = courseClassRepository.findById(classId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Turma não encontrada"
-                ));
+        CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
 
         authorizationService.require(Role.HEADTEACHER, courseClass.getCompany().getId());
-
-        if (!loggedUser.getId().equals(courseClass.getTeacher().getId()) &&
-                !loggedUser.getId().equals(courseClass.getCompany().getPrincipalTeacher().getId())) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Somente professor da disciplina ou coordenador podem fazer alterações"
-            );
-        }
 
         CourseClassStudent enrollment = repository
                 .findByCourseClassIdAndStudentId(classId, studentId)
@@ -117,19 +109,18 @@ public class CourseClassStudentsService {
 
     @Transactional
     public void transferStudent(UUID classId, UUID studentId, UUID newClassId){
-        CourseClass courseClass = courseClassRepository.findById(classId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Turma não encontrada"
-                ));
+        CourseClass courseClass = findCourseClass(classId, "Turma não encontrada");
 
         authorizationService.require(Role.HEADTEACHER, courseClass.getCompany().getId());
 
-        CourseClass newCourseClass = courseClassRepository.findById(newClassId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Turma destino não encontrada"
-                ));
+        CourseClass newCourseClass = findCourseClass(newClassId, "Turma destino não encontrada");
+
+        if (!newCourseClass.getCompany().getId().equals(courseClass.getCompany().getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Turma destino pertence a outra instituição"
+            );
+        }
 
         CourseClassStudent enrollment = repository
                 .findByCourseClassIdAndStudentId(classId, studentId)
@@ -145,22 +136,32 @@ public class CourseClassStudentsService {
             );
         }
 
-        if (newCourseClass.getStudents().size() >= newCourseClass.getMaxStudents()){
+        if (repository.countByCourseClassId(newClassId) >= newCourseClass.getMaxStudents()){
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Turma destino atingiu o limite de alunos"
             );
         }
 
-        if (courseClass.getEndDate() != null &&
-                courseClass.getEndDate().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Turma está desativada"
-            );
-        }
+        requireActive(courseClass, "Turma está desativada");
+        requireActive(newCourseClass, "Turma destino está desativada");
 
         enrollment.setCourseClass(newCourseClass);
         repository.save(enrollment);
+    }
+
+    private CourseClass findCourseClass(UUID classId, String notFoundMessage) {
+        return courseClassRepository.findById(classId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        notFoundMessage
+                ));
+    }
+
+    private void requireActive(CourseClass courseClass, String message) {
+        if (courseClass.getEndDate() != null &&
+                courseClass.getEndDate().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
     }
 }
