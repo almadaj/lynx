@@ -2,6 +2,7 @@ package com.schoolar.lynx.domain.model;
 
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
+import com.schoolar.lynx.domain.enums.Role;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -70,4 +71,22 @@ public class CourseClass {
             cascade = CascadeType.ALL,
             orphanRemoval = true)
     private List<CourseClassStudent> students = new ArrayList<>();
+
+    @OneToMany(mappedBy = "courseClass",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true)
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<CourseClassSchedule> schedules = new ArrayList<>();
+
+    // Ativa: sem data de término ou com término ainda não alcançado (mesma regra das consultas do repositório).
+    public boolean isActive() {
+        return endDate == null || !endDate.isBefore(LocalDateTime.now());
+    }
+
+    // Turma encerrada só pode ser alterada (dados ou alunos) pela direção.
+    public Role requiredRoleToManage() {
+        return isActive() ? Role.HEADTEACHER : Role.PRINCIPAL;
+    }
 }

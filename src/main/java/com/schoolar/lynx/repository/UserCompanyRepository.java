@@ -25,6 +25,16 @@ public interface UserCompanyRepository extends JpaRepository<UserCompany, UUID> 
     boolean existsByUserId(UUID userId);
 
     @Query("""
+    SELECT uc.user.id
+    FROM UserCompany uc
+    WHERE uc.company.id = :companyId
+      AND uc.role = :role
+      AND uc.active = true
+      AND uc.user.id IN :userIds
+    """)
+    List<UUID> findActiveMemberIdsByRole(UUID companyId, Role role, Collection<UUID> userIds);
+
+    @Query("""
     SELECT uc.role AS role, COUNT(uc) AS total
     FROM UserCompany uc
     WHERE uc.company.id = :companyId

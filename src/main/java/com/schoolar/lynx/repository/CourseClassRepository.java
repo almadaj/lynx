@@ -21,14 +21,17 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     """)
     Optional<CourseClass> findByIdWithStudents(UUID id);
 
+    // Aluno só enxerga turmas ativas da instituição em que é aluno.
     @Query("""
     SELECT DISTINCT c
     FROM CourseClassStudent cs
     JOIN cs.courseClass c
     LEFT JOIN FETCH c.teacher
     WHERE cs.student.id = :studentId
+      AND c.company.id = :companyId
+      AND (c.endDate IS NULL OR c.endDate >= :now)
     """)
-    List<CourseClass> findClassesByStudentId(UUID studentId);
+    List<CourseClass> findActiveClassesByStudentIdAndCompanyId(UUID studentId, UUID companyId, LocalDateTime now);
 
     @Query("""
     SELECT DISTINCT c
@@ -48,14 +51,32 @@ public interface CourseClassRepository extends JpaRepository<CourseClass, UUID> 
     """)
     List<CourseClass> findByCompanyIdWithTeacher(UUID companyId);
 
+    // active = true: sem término ou término ainda não alcançado; active = false: já encerradas.
+    @Query("""
+    SELECT c
+    FROM CourseClass c
+    LEFT JOIN FETCH c.teacher
+    WHERE c.company.id = :companyId
+      AND ((:active = true AND (c.endDate IS NULL OR c.endDate >= :now))
+        OR (:active = false AND c.endDate < :now))
+    """)
+    List<CourseClass> findByCompanyIdAndActive(UUID companyId, boolean active, LocalDateTime now);
+
     @Query("""
     SELECT c
     FROM CourseClass c
     LEFT JOIN FETCH c.teacher
     WHERE c.teacher.id = :teacherId
       AND c.company.id = :companyId
+      AND ((:active = true AND (c.endDate IS NULL OR c.endDate >= :now))
+        OR (:active = false AND c.endDate < :now))
     """)
-    List<CourseClass> findByTeacherIdAndCompanyId(UUID teacherId, UUID companyId);
+    List<CourseClass> findByTeacherIdAndCompanyIdAndActive(
+            UUID teacherId,
+            UUID companyId,
+            boolean active,
+            LocalDateTime now
+    );
 
     // Turma ativa: sem data de término ou com término ainda não alcançado.
     @Query("""
