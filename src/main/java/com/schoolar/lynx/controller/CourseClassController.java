@@ -6,6 +6,7 @@ import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
 import com.schoolar.lynx.domain.dto.CourseClassUpdateDTO;
 import com.schoolar.lynx.domain.dto.StudentDTO;
 import com.schoolar.lynx.service.CourseClassService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +23,7 @@ public class CourseClassController {
     CourseClassService service;
 
     @PostMapping
-    public CourseClassResponseDTO create (@RequestBody CourseClassCreateDTO dto){
+    public CourseClassResponseDTO create (@Valid @RequestBody CourseClassCreateDTO dto){
         return service.create(dto);
     }
 
@@ -32,7 +33,7 @@ public class CourseClassController {
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<CourseClassResponseDTO> update(@PathVariable UUID id, @RequestBody CourseClassUpdateDTO dto){
+    public ResponseEntity<CourseClassResponseDTO> update(@PathVariable UUID id, @Valid @RequestBody CourseClassUpdateDTO dto){
         return ResponseEntity.ok(service.update(id, dto));
     }
 

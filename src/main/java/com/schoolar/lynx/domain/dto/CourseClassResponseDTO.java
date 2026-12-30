@@ -2,7 +2,6 @@ package com.schoolar.lynx.domain.dto;
 
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
-import com.schoolar.lynx.domain.model.User;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,5 +24,6 @@ public class CourseClassResponseDTO {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<StudentSummaryDTO> students;
+    private List<CourseClassScheduleDTO> schedules;
 
 }

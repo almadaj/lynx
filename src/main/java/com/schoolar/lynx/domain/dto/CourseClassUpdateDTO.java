@@ -2,7 +2,7 @@ package com.schoolar.lynx.domain.dto;
 
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.LanguageLevel;
-import com.schoolar.lynx.domain.model.User;
+import jakarta.validation.Valid;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -20,4 +20,6 @@ public class CourseClassUpdateDTO {
     private UUID teacherId;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
+    // null mantém os horários atuais; uma lista (mesmo vazia) substitui todos.
+    private List<@Valid CourseClassScheduleDTO> schedules;
 }

@@ -5,12 +5,14 @@ import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.CourseClassMapper;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.CourseClass;
+import com.schoolar.lynx.domain.model.CourseClassSchedule;
 import com.schoolar.lynx.domain.model.CourseClassStudent;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.domain.event.courseClass.ClassCreatedEvent;
 import com.schoolar.lynx.notification.messaging.producer.ClassCreatedProducer;
 import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.CourseClassRepository;
+import com.schoolar.lynx.repository.CourseClassScheduleRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
@@ -23,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +37,7 @@ import java.util.stream.Collectors;
 public class CourseClassService {
     private final CourseClassRepository courseRepository;
     private final CourseClassStudentRepository courseClassStudentRepository;
+    private final CourseClassScheduleRepository scheduleRepository;
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final AuthenticatedUserService authenticatedUserService;
@@ -70,6 +74,11 @@ public class CourseClassService {
         finalDto.setStartDate(dto.getStartDate());
         finalDto.setEndDate(dto.getEndDate());
 
+        if (dto.getSchedules() != null) {
+            validateSchedules(dto.getSchedules());
+            addSchedules(finalDto, dto.getSchedules());
+        }
+
         CourseClass savedClass = courseRepository.save(finalDto);
         classCreatedProducer.publish(
                 new ClassCreatedEvent(
@@ -78,7 +87,7 @@ public class CourseClassService {
                         savedClass.getCompany().getId()
                 )
         );
-        return MapperUtil.parseObject(finalDto, CourseClassResponseDTO.class);
+        return toResponse(savedClass);
     }
 
     @Transactional(readOnly = true)
@@ -99,26 +108,7 @@ public class CourseClassService {
             );
         }
 
-        CourseClassResponseDTO dto =
-                MapperUtil.parseObject(course, CourseClassResponseDTO.class);
-
-        List<StudentSummaryDTO> students = course.getStudents()
-                .stream()
-                .map(enrollment -> {
-                    User student = enrollment.getStudent();
-
-                    StudentSummaryDTO s = new StudentSummaryDTO();
-                    s.setId(student.getId());
-                    s.setName(student.getName());
-                    s.setEmail(student.getEmail());
-                    s.setBirth(student.getBirth());
-
-                    return s;
-                })
-                .toList();
-
-        dto.setStudents(students);
-        return dto;
+        return toResponse(course);
     }
 
     @Transactional
@@ -131,6 +121,23 @@ public class CourseClassService {
 
         Company company = course.getCompany();
         authorizationService.require(Role.HEADTEACHER, company.getId());
+
+        validateDateRange(
+                dto.getStartDate() != null ? dto.getStartDate() : course.getStartDate(),
+                dto.getEndDate() != null ? dto.getEndDate() : course.getEndDate()
+        );
+
+        if (dto.getMaxStudents() != null &&
+                dto.getMaxStudents() < courseClassStudentRepository.countByCourseClassId(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Limite de alunos menor que o número de alunos matriculados"
+            );
+        }
+
+        if (dto.getSchedules() != null) {
+            validateSchedules(dto.getSchedules());
+        }
 
         if (dto.getTeacherId() != null) {
             User teacher = userRepository.findById(dto.getTeacherId())
@@ -170,7 +177,11 @@ public class CourseClassService {
             course.setEndDate(dto.getEndDate());
         }
 
-        return MapperUtil.parseObject(course, CourseClassResponseDTO.class);
+        if (dto.getSchedules() != null) {
+            replaceSchedules(course, dto.getSchedules());
+        }
+
+        return toResponse(course);
     }
 
     @Transactional
@@ -255,6 +266,90 @@ public class CourseClassService {
                 .toList();
     }
 
+    private CourseClassResponseDTO toResponse(CourseClass course) {
+        CourseClassResponseDTO dto =
+                MapperUtil.parseObject(course, CourseClassResponseDTO.class);
+
+        List<StudentSummaryDTO> students = course.getStudents()
+                .stream()
+                .map(enrollment -> {
+                    User student = enrollment.getStudent();
+
+                    StudentSummaryDTO s = new StudentSummaryDTO();
+                    s.setId(student.getId());
+                    s.setName(student.getName());
+                    s.setEmail(student.getEmail());
+                    s.setBirth(student.getBirth());
+
+                    return s;
+                })
+                .toList();
+
+        dto.setStudents(students);
+        dto.setSchedules(CourseClassMapper.toScheduleDTOs(course.getSchedules()));
+        return dto;
+    }
+
+    private void validateDateRange(LocalDateTime startDate, LocalDateTime endDate) {
+        if (startDate != null && endDate != null && !endDate.isAfter(startDate)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Data de término deve ser posterior à data de início"
+            );
+        }
+    }
+
+    private void validateSchedules(List<CourseClassScheduleDTO> schedules) {
+        List<CourseClassScheduleDTO> sorted = schedules.stream()
+                .sorted(Comparator.comparing(CourseClassScheduleDTO::getDayOfWeek)
+                        .thenComparing(CourseClassScheduleDTO::getStartTime))
+                .toList();
+
+        for (int i = 0; i < sorted.size(); i++) {
+            CourseClassScheduleDTO current = sorted.get(i);
+
+            if (!current.getEndTime().isAfter(current.getStartTime())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Horário de término deve ser posterior ao horário de início"
+                );
+            }
+
+            if (i > 0) {
+                CourseClassScheduleDTO previous = sorted.get(i - 1);
+
+                if (previous.getDayOfWeek() == current.getDayOfWeek() &&
+                        current.getStartTime().isBefore(previous.getEndTime())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Existem horários sobrepostos no mesmo dia"
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * O flush entre a remoção e a inclusão é necessário: o Hibernate executa INSERT antes
+     * de DELETE, e reenviar um horário já existente violaria uk_course_class_schedule_slot.
+     */
+    private void replaceSchedules(CourseClass course, List<CourseClassScheduleDTO> schedules) {
+        course.getSchedules().clear();
+        courseRepository.flush();
+        addSchedules(course, schedules);
+    }
+
+    private void addSchedules(CourseClass course, List<CourseClassScheduleDTO> schedules) {
+        for (CourseClassScheduleDTO dto : schedules) {
+            CourseClassSchedule schedule = new CourseClassSchedule();
+            schedule.setCourseClass(course);
+            schedule.setDayOfWeek(dto.getDayOfWeek());
+            schedule.setStartTime(dto.getStartTime());
+            schedule.setEndTime(dto.getEndTime());
+            course.getSchedules().add(schedule);
+        }
+    }
+
     /**
      * Membros da instituição a partir de TEACHER veem qualquer turma dela;
      * alunos veem apenas as turmas em que estão matriculados.
@@ -293,20 +388,26 @@ public class CourseClassService {
             return List.of();
         }
 
+        List<UUID> classIds = distinctClasses.stream().map(CourseClass::getId).toList();
+
         Map<UUID, Long> studentCounts = courseClassStudentRepository
-                .countStudentsByCourseClassIds(
-                        distinctClasses.stream().map(CourseClass::getId).toList()
-                )
+                .countStudentsByCourseClassIds(classIds)
                 .stream()
                 .collect(Collectors.toMap(
                         CourseClassStudentRepository.StudentCount::getCourseClassId,
                         CourseClassStudentRepository.StudentCount::getTotal
                 ));
 
+        Map<UUID, List<CourseClassSchedule>> schedulesByClass = scheduleRepository
+                .findByCourseClassIdIn(classIds)
+                .stream()
+                .collect(Collectors.groupingBy(schedule -> schedule.getCourseClass().getId()));
+
         return distinctClasses.stream()
                 .map(course -> CourseClassMapper.toSummaryDTO(
                         course,
-                        studentCounts.getOrDefault(course.getId(), 0L)
+                        studentCounts.getOrDefault(course.getId(), 0L),
+                        schedulesByClass.getOrDefault(course.getId(), List.of())
                 ))
                 .toList();
     }

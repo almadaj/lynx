@@ -13,6 +13,16 @@ import java.util.UUID;
 public interface CourseClassStudentRepository extends JpaRepository<CourseClassStudent, UUID> {
     boolean existsByCourseClassIdAndStudentId(UUID courseClassId, UUID studentId);
 
+    long countByCourseClassId(UUID courseClassId);
+
+    @Query("""
+    SELECT cs.student.id
+    FROM CourseClassStudent cs
+    WHERE cs.courseClass.id = :courseClassId
+      AND cs.student.id IN :studentIds
+    """)
+    List<UUID> findEnrolledStudentIds(UUID courseClassId, Collection<UUID> studentIds);
+
     @Query("""
     SELECT cs.courseClass.id AS courseClassId, COUNT(cs) AS total
     FROM CourseClassStudent cs

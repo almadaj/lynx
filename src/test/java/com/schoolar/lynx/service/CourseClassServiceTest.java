@@ -1,14 +1,23 @@
 package com.schoolar.lynx.service;
 
+import com.schoolar.lynx.domain.dto.CourseClassCreateDTO;
+import com.schoolar.lynx.domain.dto.CourseClassResponseDTO;
+import com.schoolar.lynx.domain.dto.CourseClassScheduleDTO;
 import com.schoolar.lynx.domain.dto.CourseClassSummaryDTO;
+import com.schoolar.lynx.domain.dto.CourseClassUpdateDTO;
 import com.schoolar.lynx.domain.dto.StudentDTO;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.CourseClass;
+import com.schoolar.lynx.domain.model.CourseClassSchedule;
 import com.schoolar.lynx.domain.model.CourseClassStudent;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.notification.messaging.producer.ClassCreatedProducer;
+import com.schoolar.lynx.repository.CompanyRepository;
 import com.schoolar.lynx.repository.CourseClassRepository;
+import com.schoolar.lynx.repository.CourseClassScheduleRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
+import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +28,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.DayOfWeek;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +48,18 @@ class CourseClassServiceTest {
 
     @Mock
     private CourseClassStudentRepository courseClassStudentRepository;
+
+    @Mock
+    private CourseClassScheduleRepository scheduleRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private CompanyRepository companyRepository;
+
+    @Mock
+    private ClassCreatedProducer classCreatedProducer;
 
     @Mock
     private AuthenticatedUserService authenticatedUserService;
@@ -145,6 +169,225 @@ class CourseClassServiceTest {
 
         assertTrue(service.findCoursesByCompany(companyId).isEmpty());
         verifyNoInteractions(courseClassStudentRepository);
+    }
+
+    @Test
+    void createShouldAllowClassWithoutSchedules() {
+        CourseClassCreateDTO dto = new CourseClassCreateDTO();
+        dto.setName("B1 Noite");
+        dto.setMaxStudents(10);
+        dto.setCompanyId(companyId);
+        dto.setTeacherId(teacher.getId());
+        dto.setStartDate(LocalDateTime.now());
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(userRepository.findById(teacher.getId())).thenReturn(Optional.of(teacher));
+        when(authorizationService.getUserRole(teacher.getId(), companyId)).thenReturn(Role.TEACHER);
+        when(courseRepository.save(any())).thenAnswer(invocation -> {
+            CourseClass saved = invocation.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            return saved;
+        });
+
+        CourseClassResponseDTO result = service.create(dto);
+
+        assertTrue(result.getSchedules().isEmpty());
+    }
+
+    @Test
+    void createShouldSaveSchedules() {
+        CourseClassCreateDTO dto = new CourseClassCreateDTO();
+        dto.setMaxStudents(10);
+        dto.setCompanyId(companyId);
+        dto.setTeacherId(teacher.getId());
+        dto.setStartDate(LocalDateTime.now());
+        dto.setSchedules(List.of(
+                schedule(DayOfWeek.THURSDAY, 19, 20),
+                schedule(DayOfWeek.TUESDAY, 18, 19)
+        ));
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(userRepository.findById(teacher.getId())).thenReturn(Optional.of(teacher));
+        when(authorizationService.getUserRole(teacher.getId(), companyId)).thenReturn(Role.TEACHER);
+        when(courseRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CourseClassResponseDTO result = service.create(dto);
+
+        assertEquals(2, result.getSchedules().size());
+        assertEquals(DayOfWeek.TUESDAY, result.getSchedules().get(0).getDayOfWeek());
+        assertEquals(DayOfWeek.THURSDAY, result.getSchedules().get(1).getDayOfWeek());
+    }
+
+    @Test
+    void updateShouldChangeTeacherNameAndLevel() {
+        CourseClass course = courseClass();
+        User newTeacher = new User();
+        newTeacher.setId(UUID.randomUUID());
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setName("Novo nome");
+        dto.setLevel(com.schoolar.lynx.domain.enums.LanguageLevel.B2);
+        dto.setTeacherId(newTeacher.getId());
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        when(userRepository.findById(newTeacher.getId())).thenReturn(Optional.of(newTeacher));
+        when(authorizationService.getUserRole(newTeacher.getId(), companyId)).thenReturn(Role.TEACHER);
+
+        service.update(course.getId(), dto);
+
+        assertEquals("Novo nome", course.getName());
+        assertEquals(com.schoolar.lynx.domain.enums.LanguageLevel.B2, course.getLevel());
+        assertSame(newTeacher, course.getTeacher());
+        verify(authorizationService).require(Role.HEADTEACHER, companyId);
+    }
+
+    @Test
+    void updateShouldRejectStudentAsTeacher() {
+        CourseClass course = courseClass();
+        UUID studentId = UUID.randomUUID();
+        User student = new User();
+        student.setId(studentId);
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setTeacherId(studentId);
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        when(userRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(authorizationService.getUserRole(studentId, companyId)).thenReturn(Role.STUDENT);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    @Test
+    void updateShouldRejectEndDateBeforeStartDate() {
+        CourseClass course = courseClass();
+        course.setStartDate(LocalDateTime.of(2027, 2, 1, 0, 0));
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setEndDate(LocalDateTime.of(2027, 1, 1, 0, 0));
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertNull(course.getEndDate());
+    }
+
+    @Test
+    void updateShouldRejectMaxStudentsBelowEnrolledCount() {
+        CourseClass course = courseClass();
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setMaxStudents(2);
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        when(courseClassStudentRepository.countByCourseClassId(course.getId())).thenReturn(3L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void updateShouldRejectOverlappingSchedulesOnTheSameDay() {
+        CourseClass course = courseClass();
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setSchedules(List.of(
+                new CourseClassScheduleDTO(DayOfWeek.MONDAY, LocalTime.of(19, 0), LocalTime.of(20, 30)),
+                new CourseClassScheduleDTO(DayOfWeek.MONDAY, LocalTime.of(20, 0), LocalTime.of(21, 0))
+        ));
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void updateShouldRejectScheduleEndingBeforeItStarts() {
+        CourseClass course = courseClass();
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setSchedules(List.of(schedule(DayOfWeek.MONDAY, 19, 18)));
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(course.getId(), dto));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void updateShouldKeepSchedulesWhenFieldIsNull() {
+        CourseClass course = courseClass();
+        course.getSchedules().add(scheduleEntity(course, DayOfWeek.MONDAY, 19, 20));
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setName("Outro nome");
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        CourseClassResponseDTO result = service.update(course.getId(), dto);
+
+        assertEquals(1, result.getSchedules().size());
+        verify(courseRepository, never()).flush();
+    }
+
+    @Test
+    void updateShouldReplaceSchedulesWhenListIsSent() {
+        CourseClass course = courseClass();
+        course.getSchedules().add(scheduleEntity(course, DayOfWeek.MONDAY, 19, 20));
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setSchedules(List.of(
+                schedule(DayOfWeek.TUESDAY, 18, 19),
+                schedule(DayOfWeek.THURSDAY, 19, 20)
+        ));
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        CourseClassResponseDTO result = service.update(course.getId(), dto);
+
+        assertEquals(List.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+                result.getSchedules().stream().map(CourseClassScheduleDTO::getDayOfWeek).toList());
+        verify(courseRepository).flush();
+    }
+
+    @Test
+    void updateShouldRemoveAllSchedulesWhenEmptyListIsSent() {
+        CourseClass course = courseClass();
+        course.getSchedules().add(scheduleEntity(course, DayOfWeek.MONDAY, 19, 20));
+        CourseClassUpdateDTO dto = new CourseClassUpdateDTO();
+        dto.setSchedules(List.of());
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+
+        CourseClassResponseDTO result = service.update(course.getId(), dto);
+
+        assertTrue(result.getSchedules().isEmpty());
+        assertTrue(course.getSchedules().isEmpty());
+    }
+
+    @Test
+    void findCoursesByCompanyShouldReturnSchedulesWithSingleQuery() {
+        CourseClass first = courseClass();
+        CourseClass second = courseClass();
+        when(courseRepository.findByCompanyIdWithTeacher(companyId)).thenReturn(List.of(first, second));
+        when(scheduleRepository.findByCourseClassIdIn(any())).thenReturn(List.of(
+                scheduleEntity(first, DayOfWeek.WEDNESDAY, 19, 20),
+                scheduleEntity(first, DayOfWeek.MONDAY, 19, 20)
+        ));
+
+        List<CourseClassSummaryDTO> result = service.findCoursesByCompany(companyId);
+
+        assertEquals(List.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+                result.get(0).getSchedules().stream().map(CourseClassScheduleDTO::getDayOfWeek).toList());
+        assertTrue(result.get(1).getSchedules().isEmpty());
+        verify(scheduleRepository, times(1)).findByCourseClassIdIn(any());
+    }
+
+    private CourseClassScheduleDTO schedule(DayOfWeek day, int startHour, int endHour) {
+        return new CourseClassScheduleDTO(day, LocalTime.of(startHour, 0), LocalTime.of(endHour, 0));
+    }
+
+    private CourseClassSchedule scheduleEntity(CourseClass course, DayOfWeek day, int startHour, int endHour) {
+        CourseClassSchedule schedule = new CourseClassSchedule();
+        schedule.setCourseClass(course);
+        schedule.setDayOfWeek(day);
+        schedule.setStartTime(LocalTime.of(startHour, 0));
+        schedule.setEndTime(LocalTime.of(endHour, 0));
+        return schedule;
     }
 
     private CourseClass courseClass() {
