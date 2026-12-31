@@ -34,19 +34,9 @@ public class UserController {
         return ResponseEntity.ok(service.updateOwnInfo(dto, response));
     }
 
-    @DeleteMapping("/{id}")
-    public void deleteUser (@PathVariable UUID id){
-        service.deleteById(id);
-    }
-
     @GetMapping("/{id}")
     public ResponseEntity<UserResponseDTO> findUserById(@PathVariable UUID id) {
         return ResponseEntity.ok(service.findById(id));
-    }
-
-    @GetMapping("/email={email}")
-    public ResponseEntity<UserResponseDTO> findUserByEmail(@PathVariable String email) {
-        return ResponseEntity.ok(service.findByEmail(email));
     }
 
     @GetMapping("/me")
@@ -62,11 +52,9 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/{id}/photo")
-    public ResponseEntity<Void> deleteProfilePhoto(
-            @PathVariable UUID id
-    ) throws IOException {
-        service.deleteProfilePhoto(id);
+    @DeleteMapping("/me/photo")
+    public ResponseEntity<Void> deleteProfilePhoto() {
+        service.deleteOwnProfilePhoto();
         return ResponseEntity.noContent().build();
     }
 }

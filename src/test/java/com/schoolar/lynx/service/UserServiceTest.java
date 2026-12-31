@@ -2,8 +2,11 @@ package com.schoolar.lynx.service;
 
 import com.schoolar.lynx.domain.dto.UserResponseDTO;
 import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
+import com.schoolar.lynx.domain.model.Company;
 import com.schoolar.lynx.domain.model.User;
+import com.schoolar.lynx.domain.model.UserCompany;
 import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
+import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.RailwayStorageService;
@@ -33,6 +36,9 @@ class UserServiceTest {
 
     @Mock
     private RailwayStorageService storageService;
+
+    @Mock
+    private UserCompanyRepository userCompanyRepository;
 
     @Mock
     private UserRepository repository;
@@ -78,6 +84,7 @@ class UserServiceTest {
     // ===============================
     @Test
     void shouldReturnUserWhenFound() {
+        when(authenticatedUserService.getId()).thenReturn(userId);
         when(repository.findById(userId)).thenReturn(Optional.of(user));
 
         UserResponseDTO response = service.findById(userId);
@@ -91,6 +98,7 @@ class UserServiceTest {
     // ===============================
     @Test
     void shouldThrow404WhenUserNotFound() {
+        when(authenticatedUserService.getId()).thenReturn(userId);
         when(repository.findById(userId)).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
@@ -110,6 +118,7 @@ class UserServiceTest {
     void shouldThrow404WhenUserInactive() {
         user.setActive(false);
 
+        when(authenticatedUserService.getId()).thenReturn(userId);
         when(repository.findById(userId)).thenReturn(Optional.of(user));
 
         ResponseStatusException exception = assertThrows(
@@ -122,16 +131,81 @@ class UserServiceTest {
     }
 
     // ===============================
-    // deleteById - sucesso (soft delete)
+    // findById - outro usuário sem instituição em comum
     // ===============================
     @Test
-    void shouldDeactivateUserOnDelete() {
+    void shouldHideUserWhoSharesNoCompany() {
+        UUID loggedUserId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+
+        when(authenticatedUserService.getId()).thenReturn(loggedUserId);
+        when(userCompanyRepository.findAllByUserIdAndActiveTrue(loggedUserId))
+                .thenReturn(List.of(activeMembership(companyId)));
+        when(userCompanyRepository.findByUserIdAndCompanyIdAndActiveTrue(userId, companyId))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.findById(userId)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verify(repository, never()).findById(any());
+    }
+
+    // ===============================
+    // findById - outro usuário da mesma instituição
+    // ===============================
+    @Test
+    void shouldReturnUserFromSameCompany() {
+        UUID loggedUserId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+
+        when(authenticatedUserService.getId()).thenReturn(loggedUserId);
+        when(userCompanyRepository.findAllByUserIdAndActiveTrue(loggedUserId))
+                .thenReturn(List.of(activeMembership(companyId)));
+        when(userCompanyRepository.findByUserIdAndCompanyIdAndActiveTrue(userId, companyId))
+                .thenReturn(Optional.of(activeMembership(companyId)));
         when(repository.findById(userId)).thenReturn(Optional.of(user));
 
-        service.deleteById(userId);
+        UserResponseDTO response = service.findById(userId);
 
-        assertFalse(user.isActive());
-        Mockito.verify(repository).save(user);
+        assertEquals(userId, response.getId());
+    }
+
+    // ===============================
+    // deleteOwnProfilePhoto - remove a foto do usuário logado
+    // ===============================
+    @Test
+    void shouldDeleteOwnProfilePhoto() {
+        user.setProfilePhoto("users/john.png");
+        when(authenticatedUserService.get()).thenReturn(user);
+
+        service.deleteOwnProfilePhoto();
+
+        verify(storageService).delete("users/john.png");
+        assertNull(user.getProfilePhoto());
+        verify(repository).save(user);
+    }
+
+    @Test
+    void shouldIgnoreDeleteWhenThereIsNoProfilePhoto() {
+        when(authenticatedUserService.get()).thenReturn(user);
+
+        service.deleteOwnProfilePhoto();
+
+        verifyNoInteractions(storageService);
+        verify(repository, never()).save(any());
+    }
+
+    private UserCompany activeMembership(UUID companyId) {
+        Company company = new Company();
+        company.setId(companyId);
+
+        UserCompany userCompany = new UserCompany();
+        userCompany.setCompany(company);
+        userCompany.setActive(true);
+        return userCompany;
     }
 
     // ===============================

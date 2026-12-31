@@ -6,6 +6,7 @@ import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
 import com.schoolar.lynx.domain.mapper.UserMapper;
 import com.schoolar.lynx.domain.model.User;
 import com.schoolar.lynx.exception.EmailAlreadyRegisteredException;
+import com.schoolar.lynx.repository.UserCompanyRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
 import com.schoolar.lynx.storage.RailwayStorageService;
@@ -29,6 +30,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserService {
     private final UserRepository repository;
+    private final UserCompanyRepository userCompanyRepository;
     private final RailwayStorageService storageService;
     private final AuthenticatedUserService authenticatedUserService;
     private final UserCompanyService userCompanyService;
@@ -36,46 +38,39 @@ public class UserService {
     private final RefreshTokenService refreshTokenService;
     private final AuthService authService;
 
+    /**
+     * Só o próprio usuário ou quem divide uma instituição ativa com ele pode consultá-lo.
+     * Em qualquer outro caso responde 404, para não revelar se o usuário existe.
+     */
+    @Transactional(readOnly = true)
     public UserResponseDTO findById(UUID id) {
-        User loggedUser = repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado"
-                ));
+        UUID loggedUserId = authenticatedUserService.getId();
 
-        if (!loggedUser.isActive()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Usuário não encontrado"
-            );
+        if (!loggedUserId.equals(id) && !sharesActiveCompany(loggedUserId, id)) {
+            throw userNotFound();
         }
 
-        UserResponseDTO dto = MapperUtil.parseObject(loggedUser, UserResponseDTO.class);
-        dto.setProfilePhoto(
-                storageService.getUrl(loggedUser.getProfilePhoto())
-        );
-        return dto;
-    }
-
-    public UserResponseDTO findByEmail(String email) {
-        User user = repository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Usuário não encontrado"
-                ));
-
-        if (!user.isActive()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Usuário não encontrado"
-            );
-        }
+        User user = repository.findById(id)
+                .filter(User::isActive)
+                .orElseThrow(this::userNotFound);
 
         UserResponseDTO dto = MapperUtil.parseObject(user, UserResponseDTO.class);
         dto.setProfilePhoto(
                 storageService.getUrl(user.getProfilePhoto())
         );
         return dto;
+    }
+
+    private boolean sharesActiveCompany(UUID loggedUserId, UUID targetUserId) {
+        return userCompanyRepository.findAllByUserIdAndActiveTrue(loggedUserId)
+                .stream()
+                .anyMatch(uc -> userCompanyRepository
+                        .findByUserIdAndCompanyIdAndActiveTrue(targetUserId, uc.getCompany().getId())
+                        .isPresent());
+    }
+
+    private ResponseStatusException userNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado");
     }
 
     @Transactional
@@ -135,13 +130,6 @@ public class UserService {
                 });
     }
 
-    public void deleteById(UUID id){
-        var user = repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
-        user.setActive(false);
-        repository.save(user);
-    }
-
     @Transactional
     public void uploadProfilePhoto(MultipartFile file) throws IOException {
         User user = authenticatedUserService.get();
@@ -170,14 +158,8 @@ public class UserService {
     }
 
     @Transactional
-    public void deleteProfilePhoto(UUID userId){
-        User user = repository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
-        User loggedUser = authenticatedUserService.get();
-
-        if (!loggedUser.getId().equals(user.getId())){
-            throw new RuntimeException("Somente é alterar foto a própria foto de usuário");
-        }
+    public void deleteOwnProfilePhoto(){
+        User user = authenticatedUserService.get();
 
         if (user.getProfilePhoto() == null) {
             return;
@@ -185,7 +167,7 @@ public class UserService {
 
         log.info(
                 "Foto de perfil removida. userId={}, key={}",
-                userId,
+                user.getId(),
                 user.getProfilePhoto()
         );
 
@@ -199,7 +181,7 @@ public class UserService {
     public UserResponseDTO getOwnInfo(){
         User loggedUser = authenticatedUserService.get();
         User user = repository.findById(loggedUser.getId())
-                .orElseThrow(()-> new RuntimeException("Usuário não encontrado"));
+                .orElseThrow(this::userNotFound);
 
         List<UserCompanyResponse> companies = userCompanyService.getMyCompaniesAndRoles();
 

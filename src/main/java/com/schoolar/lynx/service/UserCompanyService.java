@@ -239,6 +239,16 @@ public class UserCompanyService {
             );
         }
 
+        Role loggedRole = authorizationService.getRole(companyId);
+        requireOutranks(loggedRole, userCompany.getRole());
+
+        if (!loggedRole.outranks(dto.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Só é possível atribuir cargos abaixo do seu."
+            );
+        }
+
         userCompany.setRole(dto.getRole());
         UserCompany saved = userCompanyRepository.save(userCompany);
         return userCompanyMapper.toResponse(saved);
@@ -336,6 +346,8 @@ public class UserCompanyService {
             );
         }
 
+        requireOutranks(authorizationService.getRole(companyId), uc.getRole());
+
         uc.setActive(dto.isStatus());
 
         UserCompany saved = userCompanyRepository.save(uc);
@@ -344,6 +356,7 @@ public class UserCompanyService {
 
     @Transactional(readOnly = true)
     public UserResponseDTO getMemberById(UUID companyId, UUID userCompanyId) {
+        authorizationService.require(Role.TEACHER, companyId);
 
         UserCompany userCompany = userCompanyRepository
                 .findByIdAndCompanyId(userCompanyId, companyId)
@@ -393,6 +406,18 @@ public class UserCompanyService {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Este usuário já está vinculado a outra instituição."
+            );
+        }
+    }
+
+    /**
+     * Só é possível alterar membros com cargo estritamente abaixo do próprio.
+     */
+    private void requireOutranks(Role loggedRole, Role targetRole) {
+        if (!loggedRole.outranks(targetRole)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Não é possível alterar membros com cargo igual ou superior ao seu."
             );
         }
     }

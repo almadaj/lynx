@@ -17,4 +17,8 @@ public enum Role {
     public boolean hasPermission(Role required) {
         return this.level >= required.level;
     }
+
+    public boolean outranks(Role other) {
+        return this.level > other.level;
+    }
 }

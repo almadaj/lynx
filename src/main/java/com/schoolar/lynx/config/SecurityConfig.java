@@ -1,5 +1,6 @@
 package com.schoolar.lynx.config;
 
+import com.schoolar.lynx.security.CsrfHeaderFilter;
 import com.schoolar.lynx.security.JwtFilter;
 import com.schoolar.lynx.security.RateLimitFilter;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,11 +27,13 @@ import java.util.List;
 public class SecurityConfig {
     private final JwtFilter jwtFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final CsrfHeaderFilter csrfHeaderFilter;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .cors(cors -> {})
+                // O token CSRF do Spring é substituído pelo CsrfHeaderFilter (header customizado + CORS).
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -53,6 +56,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(csrfHeaderFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(rateLimitFilter, JwtFilter.class);
         return http.build();
@@ -65,6 +69,13 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
         FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<CsrfHeaderFilter> csrfHeaderFilterRegistration(CsrfHeaderFilter filter) {
+        FilterRegistrationBean<CsrfHeaderFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

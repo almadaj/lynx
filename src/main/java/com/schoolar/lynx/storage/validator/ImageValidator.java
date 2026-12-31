@@ -30,7 +30,7 @@ public class ImageValidator extends FileValidator {
                 !ALLOWED_EXTENSIONS_IMAGE.contains(extension.toLowerCase())) {
 
             throw new IllegalArgumentException(
-                    "Formato de imagem inválido. Formatos permitidos: jpg, jpeg, png e webp."
+                    "Formato de imagem inválido. Formatos permitidos: jpg, jpeg e png."
             );
         }
     }
@@ -68,7 +68,7 @@ public class ImageValidator extends FileValidator {
     protected void validateSize(MultipartFile file) {
         if (file.getSize() > MAX_FILE_SIZE_IMAGE) {
             throw new IllegalArgumentException(
-                    "O arquivo deve possuir no máximo 1 MB."
+                    "O arquivo deve possuir no máximo 3 MB."
             );
         }
     }
