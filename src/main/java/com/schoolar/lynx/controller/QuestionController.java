@@ -3,6 +3,7 @@ package com.schoolar.lynx.controller;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.domain.enums.Difficulty;
 import com.schoolar.lynx.domain.enums.Language;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.domain.enums.QuestionType;
 import com.schoolar.lynx.service.QuestionClassificationService;
 import com.schoolar.lynx.service.QuestionService;
@@ -56,6 +57,7 @@ public class QuestionController {
             @RequestParam(required = false) QuestionType questionType,
             @RequestParam(required = false) Language language,
             @RequestParam(required = false) Integer privacy,
+            @RequestParam(required = false) QuestionAuthorFilter author,
             @PageableDefault(
                     page = 0,
                     size = 10,
@@ -71,6 +73,7 @@ public class QuestionController {
                                 questionType,
                                 language,
                                 privacy,
+                                author,
                                 pageable
                         )
                 )

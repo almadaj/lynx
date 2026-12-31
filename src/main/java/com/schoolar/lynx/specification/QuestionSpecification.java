@@ -1,6 +1,7 @@
 package com.schoolar.lynx.specification;
 
 import com.schoolar.lynx.domain.enums.Difficulty;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.domain.enums.Language;
 import com.schoolar.lynx.domain.enums.QuestionType;
 import com.schoolar.lynx.domain.model.Question;
@@ -12,6 +13,21 @@ import java.util.UUID;
 import jakarta.persistence.criteria.Predicate;
 
 public class QuestionSpecification {
+
+    // Sem filtro (null) não restringe; a visibilidade continua valendo por fora.
+    public static Specification<Question> byAuthor(QuestionAuthorFilter filter, UUID userId) {
+        return (root, query, cb) -> {
+            if (filter == null) {
+                return cb.conjunction();
+            }
+
+            return switch (filter) {
+                case MINE -> cb.equal(root.get("author").get("id"), userId);
+                case OTHERS -> cb.notEqual(root.get("author").get("id"), userId);
+            };
+        };
+    }
+
     public static Specification<Question> filter(
             String search,
             Difficulty difficulty,
