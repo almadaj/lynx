@@ -1,5 +1,6 @@
 package com.schoolar.lynx.storage.validator;
 
+import com.schoolar.lynx.exception.InvalidInputException;
 import org.springframework.web.multipart.MultipartFile;
 
 public abstract class FileValidator {
@@ -10,13 +11,13 @@ public abstract class FileValidator {
 
     protected void validateNotNull(MultipartFile file) {
         if (file == null) {
-            throw new IllegalArgumentException("Nenhum arquivo foi enviado.");
+            throw new InvalidInputException("Nenhum arquivo foi enviado.");
         }
     }
 
     protected void validateNotEmpty(MultipartFile file) {
         if (file.isEmpty()) {
-            throw new IllegalArgumentException("O arquivo está vazio.");
+            throw new InvalidInputException("O arquivo está vazio.");
         }
     }
 }

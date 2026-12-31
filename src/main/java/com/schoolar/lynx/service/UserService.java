@@ -1,5 +1,6 @@
 package com.schoolar.lynx.service;
 
+import com.schoolar.lynx.exception.InvalidInputException;
 import com.schoolar.lynx.domain.dto.UserCompanyResponse;
 import com.schoolar.lynx.domain.dto.UserResponseDTO;
 import com.schoolar.lynx.domain.dto.UserUpdateRequestDTO;
@@ -134,7 +135,7 @@ public class UserService {
     public void uploadProfilePhoto(MultipartFile file) throws IOException {
         User user = authenticatedUserService.get();
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Arquivo não informado");
+            throw new InvalidInputException("Arquivo não informado");
         }
 
         String oldPhoto = user.getProfilePhoto();

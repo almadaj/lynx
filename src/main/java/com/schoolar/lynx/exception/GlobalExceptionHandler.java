@@ -51,10 +51,11 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Usada pelas validações de entrada (ex.: upload de arquivo), cujas mensagens são para o usuário.
+     * Só a exceção da aplicação devolve a mensagem: um IllegalArgumentException de biblioteca
+     * cai no handler genérico, para não expor detalhes internos.
      */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
+    @ExceptionHandler(InvalidInputException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidInput(InvalidInputException ex) {
         return ResponseEntity
                 .badRequest()
                 .body(Map.of("error", ex.getMessage()));
