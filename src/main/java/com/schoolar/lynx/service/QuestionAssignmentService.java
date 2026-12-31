@@ -68,7 +68,7 @@ public class QuestionAssignmentService {
                 .maxScore(dto.maxScore())
                 .build();
 
-        assignment.getItems().addAll(copyQuestions(assignment, dto.questionIds(), loggedUser));
+        assignment.getItems().addAll(copyQuestions(assignment, dto.questionIds(), loggedUser, Map.of()));
 
         QuestionAssignment saved = assignmentRepository.save(assignment);
 
@@ -93,10 +93,13 @@ public class QuestionAssignmentService {
             assignment.setCorrectionMode(dto.correctionMode());
             assignment.setMaxScore(dto.maxScore());
 
+            // Questão excluída do banco depois de entrar na lista mantém a cópia já feita; não pode ser copiada de novo.
+            Map<UUID, QuestionAssignmentItem> retained = retainDeletedQuestions(assignment);
+
             // Remove antes de inserir: o Hibernate executa inserts antes de deletes e violaria (assignment_id, item_order).
             assignment.getItems().clear();
             assignmentRepository.flush();
-            assignment.getItems().addAll(copyQuestions(assignment, dto.questionIds(), loggedUser));
+            assignment.getItems().addAll(copyQuestions(assignment, dto.questionIds(), loggedUser, retained));
         }
 
         assignment.setTitle(dto.title().trim());
@@ -217,12 +220,14 @@ public class QuestionAssignmentService {
 
     /**
      * Copia enunciado, gabarito e alternativas de cada questão na ordem recebida.
-     * O professor só pode usar questões que consegue ver no banco.
+     * O professor só pode usar questões que consegue ver no banco e que não foram excluídas;
+     * a exceção são as já presentes na lista (retained), que reaproveitam a cópia anterior.
      */
     private List<QuestionAssignmentItem> copyQuestions(
             QuestionAssignment assignment,
             List<UUID> questionIds,
-            User loggedUser
+            User loggedUser,
+            Map<UUID, QuestionAssignmentItem> retained
     ) {
         if (new HashSet<>(questionIds).size() != questionIds.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A lista possui questões repetidas");
@@ -240,6 +245,14 @@ public class QuestionAssignmentService {
         int order = 1;
 
         for (UUID questionId : questionIds) {
+            QuestionAssignmentItem retainedItem = retained.get(questionId);
+
+            if (retainedItem != null) {
+                retainedItem.setItemOrder(order++);
+                items.add(retainedItem);
+                continue;
+            }
+
             Question question = questions.get(questionId);
 
             if (question == null
@@ -270,6 +283,42 @@ public class QuestionAssignmentService {
         }
 
         return items;
+    }
+
+    /**
+     * Duplica os itens cuja questão de origem foi excluída do banco, antes de a lista ser limpa.
+     * Chave: id da questão de origem. A ordem é definida depois, conforme o pedido.
+     */
+    private Map<UUID, QuestionAssignmentItem> retainDeletedQuestions(QuestionAssignment assignment) {
+        return assignment.getItems().stream()
+                .filter(item -> item.getSourceQuestion().getDeletedAt() != null)
+                .collect(Collectors.toMap(
+                        item -> item.getSourceQuestion().getId(),
+                        item -> duplicateItem(assignment, item)
+                ));
+    }
+
+    private QuestionAssignmentItem duplicateItem(QuestionAssignment assignment, QuestionAssignmentItem source) {
+        QuestionAssignmentItem copy = QuestionAssignmentItem.builder()
+                .assignment(assignment)
+                .sourceQuestion(source.getSourceQuestion())
+                .questionType(source.getQuestionType())
+                .header(source.getHeader())
+                .body(source.getBody())
+                .footer(source.getFooter())
+                .expectedAnswer(source.getExpectedAnswer())
+                .build();
+
+        source.getAlternatives().forEach(alternative -> copy.getAlternatives().add(
+                QuestionAssignmentItemAlternative.builder()
+                        .item(copy)
+                        .altOrder(alternative.getAltOrder())
+                        .alternativeText(alternative.getAlternativeText())
+                        .isCorrect(alternative.isCorrect())
+                        .build()
+        ));
+
+        return copy;
     }
 
     private List<QuestionAssignmentItemAlternative> copyAlternatives(

@@ -260,6 +260,45 @@ class QuestionAssignmentServiceTest {
         assertNull(assignment.getAvailableUntil());
     }
 
+    @Test
+    void update_shouldKeepSnapshot_whenScheduledListHasQuestionDeletedFromBank() {
+        QuestionAssignment assignment = scheduledAssignmentWithDeletedQuestion();
+        stubScheduledUpdate(assignment);
+
+        service.update(assignment.getId(), new QuestionAssignmentRequestDTO(
+                null, "Lista revisada", null, assignment.getAvailableFrom(), null,
+                AssignmentCorrectionMode.AT_END, null, List.of(multipleChoice.getId(), openQuestion.getId())
+        ));
+
+        assertEquals("Lista revisada", assignment.getTitle());
+        assertEquals(2, assignment.getItems().size());
+
+        QuestionAssignmentItem kept = assignment.getItems().get(0);
+        assertEquals(multipleChoice, kept.getSourceQuestion());
+        assertEquals("Snapshot da questão excluída", kept.getBody(), "a cópia anterior é mantida");
+        assertEquals(1, kept.getItemOrder());
+        assertEquals(List.of("goed", "went"), kept.getAlternatives().stream()
+                .map(QuestionAssignmentItemAlternative::getAlternativeText).toList());
+        assertEquals(2, assignment.getItems().get(1).getItemOrder());
+    }
+
+    @Test
+    void update_shouldRejectDeletedQuestion_whenItWasNotInTheList() {
+        QuestionAssignment assignment = scheduledAssignmentWithDeletedQuestion();
+        assignment.getItems().clear();
+        stubScheduledUpdate(assignment);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.update(
+                assignment.getId(),
+                new QuestionAssignmentRequestDTO(
+                        null, "Lista 1", null, assignment.getAvailableFrom(), null,
+                        AssignmentCorrectionMode.AT_END, null, List.of(multipleChoice.getId())
+                )
+        ));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
     // ---------- delete ----------
 
     @Test
@@ -324,6 +363,36 @@ class QuestionAssignmentServiceTest {
                 courseClass.getId(), "Lista 1", "Revisão", from, from.plusDays(7),
                 AssignmentCorrectionMode.AT_END, new BigDecimal("10"), questionIds
         );
+    }
+
+    // Lista agendada cuja questão de múltipla escolha foi excluída do banco depois de entrar nela
+    private QuestionAssignment scheduledAssignmentWithDeletedQuestion() {
+        multipleChoice.setDeletedAt(LocalDateTime.now());
+
+        QuestionAssignment assignment = openedAssignment();
+        assignment.setAvailableFrom(LocalDateTime.now().plusDays(1));
+        assignment.setAvailableUntil(null);
+
+        QuestionAssignmentItem item = assignment.getItems().get(0);
+        item.setBody("Snapshot da questão excluída");
+        item.getAlternatives().add(QuestionAssignmentItemAlternative.builder()
+                .id(UUID.randomUUID()).item(item).altOrder(1).alternativeText("goed").isCorrect(false).build());
+        item.getAlternatives().add(QuestionAssignmentItemAlternative.builder()
+                .id(UUID.randomUUID()).item(item).altOrder(2).alternativeText("went").isCorrect(true).build());
+
+        return assignment;
+    }
+
+    private void stubScheduledUpdate(QuestionAssignment assignment) {
+        when(authUserService.get()).thenReturn(teacher);
+        when(assignmentRepository.findActiveById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(accessService.canManage(courseClass, teacher.getId())).thenReturn(true);
+        lenient().when(questionService.canAccess(any(), eq(teacher))).thenReturn(true);
+        lenient().when(questionRepository.findAllById(any())).thenReturn(List.of(multipleChoice, openQuestion));
+        lenient().when(alternativesRepository.findAllByQuestion_IdIn(any())).thenReturn(alternatives);
+        lenient().when(assignmentRepository.save(assignment)).thenReturn(assignment);
+        lenient().when(itemRepository.findAllWithAlternativesByAssignmentId(assignment.getId()))
+                .thenAnswer(invocation -> assignment.getItems());
     }
 
     private QuestionAssignment openedAssignment() {
