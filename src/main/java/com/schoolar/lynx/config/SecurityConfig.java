@@ -3,6 +3,7 @@ package com.schoolar.lynx.config;
 import com.schoolar.lynx.security.CsrfHeaderFilter;
 import com.schoolar.lynx.security.JwtFilter;
 import com.schoolar.lynx.security.RateLimitFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -48,6 +49,9 @@ public class SecurityConfig {
                         )
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // O dispatch ASYNC (ex.: encerramento do SSE) continua uma requisição já
+                        // autorizada; o JwtFilter não roda nele, então não há autenticação para checar.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(
                                 "/auth/**",
                                 "/swagger-ui/**",
