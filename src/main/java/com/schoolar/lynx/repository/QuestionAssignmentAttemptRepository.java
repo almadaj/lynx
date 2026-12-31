@@ -3,6 +3,7 @@ package com.schoolar.lynx.repository;
 import com.schoolar.lynx.domain.model.QuestionAssignmentAttempt;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.Collection;
 import java.util.List;
@@ -44,4 +45,13 @@ public interface QuestionAssignmentAttemptRepository extends JpaRepository<Quest
     List<QuestionAssignmentAttempt> findAllByStudentIdAndAssignmentIdIn(UUID studentId, Collection<UUID> assignmentIds);
 
     boolean existsByAssignmentId(UUID assignmentId);
+
+    @Modifying
+    @Query("""
+    DELETE FROM QuestionAssignmentAttempt t
+    WHERE t.assignment.id IN (
+        SELECT a.id FROM QuestionAssignment a WHERE a.courseClass.id = :courseClassId
+    )
+    """)
+    void deleteAllByCourseClassId(UUID courseClassId);
 }

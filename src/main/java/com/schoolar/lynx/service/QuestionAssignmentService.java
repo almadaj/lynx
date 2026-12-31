@@ -31,6 +31,7 @@ public class QuestionAssignmentService {
     private final QuestionAssignmentRepository assignmentRepository;
     private final QuestionAssignmentItemRepository itemRepository;
     private final QuestionAssignmentAttemptRepository attemptRepository;
+    private final QuestionAssignmentAnswerRepository answerRepository;
     private final CourseClassRepository courseClassRepository;
     private final QuestionRepository questionRepository;
     private final QuestionAlternativesRepository alternativesRepository;
@@ -126,6 +127,17 @@ public class QuestionAssignmentService {
         }
 
         assignment.setDeletedAt(LocalDateTime.now());
+    }
+
+    /**
+     * Usado na exclusão da turma, que já validou a permissão: remove respostas, tentativas e listas,
+     * nessa ordem, por causa das FKs sem cascade.
+     */
+    @Transactional
+    public void deleteAllByCourseClass(UUID courseClassId) {
+        answerRepository.deleteAllByCourseClassId(courseClassId);
+        attemptRepository.deleteAllByCourseClassId(courseClassId);
+        assignmentRepository.deleteAllByCourseClassId(courseClassId);
     }
 
     @Transactional(readOnly = true)

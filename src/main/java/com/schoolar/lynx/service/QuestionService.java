@@ -3,6 +3,7 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.domain.enums.Difficulty;
 import com.schoolar.lynx.domain.enums.Language;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.domain.enums.QuestionType;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.QuestionAlternativesMapper;
@@ -161,6 +162,7 @@ public class QuestionService {
             QuestionType questionType,
             Language language,
             Integer privacy,
+            QuestionAuthorFilter author,
             Pageable pageable
     ) {
         // O banco contém o gabarito: aluno só acessa questões pelas listas da turma.
@@ -191,7 +193,7 @@ public class QuestionService {
         );
 
         return questionRepository.findAll(
-                visibility.and(filters),
+                visibility.and(filters).and(QuestionSpecification.byAuthor(author, loggedUser.getId())),
                 pageable
         ).map(QuestionMapper::toResponseDTO);
     }

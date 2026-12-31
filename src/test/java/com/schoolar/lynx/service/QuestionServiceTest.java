@@ -163,7 +163,7 @@ class QuestionServiceTest {
 
         ResponseStatusException ex = assertThrows(
                 ResponseStatusException.class,
-                () -> service.findAll(null, null, null, null, null, Pageable.unpaged())
+                () -> service.findAll(null, null, null, null, null, null, Pageable.unpaged())
         );
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
