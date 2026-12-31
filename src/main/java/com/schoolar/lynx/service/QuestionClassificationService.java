@@ -10,7 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -27,22 +27,29 @@ public class QuestionClassificationService {
         authorizationService.requireInAnyCompany(Role.TEACHER);
 
         try {
-            return restClient.post()
+            ClassifyQuestionResponseDTO response = restClient.post()
                     .uri(classificationUrl)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
                     .body(ClassifyQuestionResponseDTO.class);
+
+            if (response == null) {
+                throw badGateway();
+            }
+            return response;
         } catch (ResourceAccessException ex) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Serviço de classificação indisponível"
             );
-        } catch (RestClientResponseException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Falha no serviço de classificação"
-            );
+        } catch (RestClientException ex) {
+            // Erro 4xx/5xx do serviço ou corpo fora do formato esperado (ex.: dificuldade inválida).
+            throw badGateway();
         }
+    }
+
+    private static ResponseStatusException badGateway() {
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Falha no serviço de classificação");
     }
 }

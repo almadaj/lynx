@@ -37,6 +37,14 @@ class QuestionSpecificationTest {
     }
 
     @Test
+    void filterShouldEscapeLikeWildcardsInSearch() {
+        QuestionSpecification.filter("50%_Off\\", null, null, null, null, null, null)
+                .toPredicate(root, query, cb);
+
+        verify(cb, times(3)).like(any(), eq("%50\\%\\_off\\\\%"), eq('\\'));
+    }
+
+    @Test
     void byAuthorShouldNotRestrictWhenFilterIsNull() {
         when(cb.conjunction()).thenReturn(predicate);
 

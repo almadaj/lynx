@@ -46,12 +46,12 @@ public class QuestionSpecification {
 
             // Busca textual
             if (search != null && !search.isBlank()) {
-                String term = "%" + search.toLowerCase() + "%";
+                String term = "%" + escapeLike(search.toLowerCase()) + "%";
 
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("header")), term),
-                        cb.like(cb.lower(root.get("body")), term),
-                        cb.like(cb.lower(root.get("footer")), term)
+                        cb.like(cb.lower(root.get("header")), term, '\\'),
+                        cb.like(cb.lower(root.get("body")), term, '\\'),
+                        cb.like(cb.lower(root.get("footer")), term, '\\')
                 ));
             }
 
@@ -85,5 +85,9 @@ public class QuestionSpecification {
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }
