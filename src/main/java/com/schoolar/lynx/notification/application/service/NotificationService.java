@@ -121,8 +121,9 @@ public class NotificationService {
                 try {
                     emitter.send(SseEmitter.event().comment("ping"));
                 } catch (IOException | IllegalStateException e) {
+                    // A conexão já foi encerrada pelo container; completar o emitter aqui
+                    // (thread fora do container) é proibido pelo Tomcat após o onError.
                     removeClient(userId, emitter);
-                    emitter.completeWithError(e);
                 }
             }
         });
@@ -149,9 +150,8 @@ public class NotificationService {
                                 .name("notification")
                                 .data(notification)
                 );
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
                 removeClient(userId, emitter);
-                emitter.completeWithError(e);
             }
         }
     }
