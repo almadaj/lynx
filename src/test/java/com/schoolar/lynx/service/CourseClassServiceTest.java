@@ -21,9 +21,11 @@ import com.schoolar.lynx.repository.CourseClassScheduleRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
+import com.schoolar.lynx.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -72,6 +74,12 @@ class CourseClassServiceTest {
 
     @Mock
     private CompanyAuthorizationService authorizationService;
+
+    @Mock
+    private StorageService storageService;
+
+    @Mock
+    private QuestionAssignmentService questionAssignmentService;
 
     @InjectMocks
     private CourseClassService service;
@@ -134,6 +142,48 @@ class CourseClassServiceTest {
 
         assertEquals(1, students.size());
         verifyNoInteractions(courseClassStudentRepository);
+    }
+
+    @Test
+    void findStudentsShouldReturnPresignedProfilePhotoUrl() {
+        User student = activeStudent();
+        student.setProfilePhoto("profile-photos/student.png");
+        CourseClass course = courseClassWithStudent(student);
+        when(courseRepository.findByIdWithStudents(course.getId())).thenReturn(Optional.of(course));
+        when(authorizationService.getRole(companyId)).thenReturn(Role.TEACHER);
+        when(storageService.getUrl("profile-photos/student.png")).thenReturn("https://bucket/signed-url");
+
+        List<StudentDTO> students = service.findStudentsByCourseClass(course.getId());
+
+        assertEquals("https://bucket/signed-url", students.get(0).getProfilePhoto());
+    }
+
+    @Test
+    void deleteShouldRejectClassWithStudents() {
+        CourseClass course = courseClass();
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        when(courseClassStudentRepository.countByCourseClassId(course.getId())).thenReturn(2L);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.deleteById(course.getId()));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verify(courseRepository, never()).deleteById(any());
+        verifyNoInteractions(questionAssignmentService);
+    }
+
+    @Test
+    void deleteShouldRemoveListsAndClassWithoutStudents() {
+        CourseClass course = courseClass();
+        when(courseRepository.findById(course.getId())).thenReturn(Optional.of(course));
+        when(courseClassStudentRepository.countByCourseClassId(course.getId())).thenReturn(0L);
+
+        service.deleteById(course.getId());
+
+        verify(authorizationService).require(Role.HEADTEACHER, companyId);
+        InOrder order = inOrder(questionAssignmentService, courseRepository);
+        order.verify(questionAssignmentService).deleteAllByCourseClass(course.getId());
+        order.verify(courseRepository).deleteById(course.getId());
     }
 
     @Test

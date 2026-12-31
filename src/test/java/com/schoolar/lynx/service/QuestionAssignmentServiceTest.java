@@ -10,6 +10,7 @@ import com.schoolar.lynx.security.AuthenticatedUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +34,7 @@ class QuestionAssignmentServiceTest {
     @Mock private QuestionAssignmentRepository assignmentRepository;
     @Mock private QuestionAssignmentItemRepository itemRepository;
     @Mock private QuestionAssignmentAttemptRepository attemptRepository;
+    @Mock private QuestionAssignmentAnswerRepository answerRepository;
     @Mock private CourseClassRepository courseClassRepository;
     @Mock private QuestionRepository questionRepository;
     @Mock private QuestionAlternativesRepository alternativesRepository;
@@ -86,6 +88,18 @@ class QuestionAssignmentServiceTest {
     }
 
     // ---------- create ----------
+
+    @Test
+    void deleteAllByCourseClassShouldRemoveAnswersAttemptsAndListsInOrder() {
+        UUID courseClassId = UUID.randomUUID();
+
+        service.deleteAllByCourseClass(courseClassId);
+
+        InOrder order = inOrder(answerRepository, attemptRepository, assignmentRepository);
+        order.verify(answerRepository).deleteAllByCourseClassId(courseClassId);
+        order.verify(attemptRepository).deleteAllByCourseClassId(courseClassId);
+        order.verify(assignmentRepository).deleteAllByCourseClassId(courseClassId);
+    }
 
     @Test
     void create_shouldCopyQuestionsInOrder_whenTeacherManagesClass() {

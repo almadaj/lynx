@@ -3,6 +3,7 @@ package com.schoolar.lynx.repository;
 import com.schoolar.lynx.domain.model.QuestionAssignment;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,4 +41,10 @@ public interface QuestionAssignmentRepository extends JpaRepository<QuestionAssi
     ORDER BY a.availableFrom DESC
     """)
     List<QuestionAssignment> findStartedByCourseClassId(UUID courseClassId, LocalDateTime now);
+
+    // Remove de fato, inclusive as já excluídas logicamente: a FK com a turma não tem cascade.
+    // Itens e alternativas saem pelo ON DELETE CASCADE do banco.
+    @Modifying
+    @Query("DELETE FROM QuestionAssignment a WHERE a.courseClass.id = :courseClassId")
+    void deleteAllByCourseClassId(UUID courseClassId);
 }

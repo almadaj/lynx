@@ -17,6 +17,7 @@ import com.schoolar.lynx.repository.CourseClassScheduleRepository;
 import com.schoolar.lynx.repository.CourseClassStudentRepository;
 import com.schoolar.lynx.repository.UserRepository;
 import com.schoolar.lynx.security.AuthenticatedUserService;
+import com.schoolar.lynx.storage.StorageService;
 import com.schoolar.lynx.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,8 @@ public class CourseClassService {
     private final CompanyAuthorizationService authorizationService;
     private final UserCompanyService userCompanyService;
     private final ClassCreatedProducer classCreatedProducer;
+    private final StorageService storageService;
+    private final QuestionAssignmentService questionAssignmentService;
 
     public CourseClassResponseDTO create (CourseClassCreateDTO dto){
         CourseClass finalDto = new CourseClass();
@@ -187,6 +190,15 @@ public class CourseClassService {
 
         Company company = course.getCompany();
         authorizationService.require(Role.HEADTEACHER, company.getId());
+
+        if (courseClassStudentRepository.countByCourseClassId(id) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Remova os alunos da turma antes de excluí-la"
+            );
+        }
+
+        questionAssignmentService.deleteAllByCourseClass(id);
         courseRepository.deleteById(id);
     }
 
@@ -268,7 +280,7 @@ public class CourseClassService {
                     s.setId(student.getId());
                     s.setName(student.getName());
                     s.setEmail(student.getEmail());
-                    s.setProfilePhoto(student.getProfilePhoto());
+                    s.setProfilePhoto(storageService.getUrl(student.getProfilePhoto()));
                     s.setBirth(student.getBirth());
                     return s;
                 })

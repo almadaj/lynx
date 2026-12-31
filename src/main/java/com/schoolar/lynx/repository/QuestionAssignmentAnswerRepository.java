@@ -3,6 +3,7 @@ package com.schoolar.lynx.repository;
 import com.schoolar.lynx.domain.model.QuestionAssignmentAnswer;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +30,15 @@ public interface QuestionAssignmentAnswerRepository extends JpaRepository<Questi
     GROUP BY a.attempt.id
     """)
     List<PendingCount> countPendingByAssignmentId(UUID assignmentId);
+
+    @Modifying
+    @Query("""
+    DELETE FROM QuestionAssignmentAnswer a
+    WHERE a.attempt.id IN (
+        SELECT t.id FROM QuestionAssignmentAttempt t WHERE t.assignment.courseClass.id = :courseClassId
+    )
+    """)
+    void deleteAllByCourseClassId(UUID courseClassId);
 
     interface PendingCount {
         UUID getAttemptId();
