@@ -3,6 +3,10 @@ package com.schoolar.lynx.service;
 import com.schoolar.lynx.domain.dto.EssayBaseTextRequestDTO;
 import com.schoolar.lynx.domain.dto.EssayBaseTextResponseDTO;
 import com.schoolar.lynx.domain.dto.EssayBaseTextSummaryDTO;
+import com.schoolar.lynx.domain.enums.EssayCategory;
+import com.schoolar.lynx.domain.enums.EssayRecommendedLevel;
+import com.schoolar.lynx.domain.enums.Language;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.domain.enums.Role;
 import com.schoolar.lynx.domain.mapper.EssayMapper;
 import com.schoolar.lynx.domain.model.Company;
@@ -37,12 +41,20 @@ public class EssayBaseTextService {
     private final CompanyAuthorizationService authorizationService;
 
     @Transactional(readOnly = true)
-    public List<EssayBaseTextSummaryDTO> findAll(String search, Integer privacy) {
+    public List<EssayBaseTextSummaryDTO> findAll(
+            String search,
+            Integer privacy,
+            EssayCategory category,
+            Language language,
+            EssayRecommendedLevel recommendedLevel,
+            QuestionAuthorFilter author
+    ) {
         UUID userId = authUserService.getId();
 
         return baseTextRepository.findAll(
                         EssayBaseTextSpecification.visibleTo(userId, activeCompanyIds(userId))
-                                .and(EssayBaseTextSpecification.filter(search, privacy)),
+                                .and(EssayBaseTextSpecification.filter(search, privacy, category, language, recommendedLevel))
+                                .and(EssayBaseTextSpecification.byAuthor(author, userId)),
                         Sort.by(Sort.Direction.DESC, "createdAt")
                 )
                 .stream()

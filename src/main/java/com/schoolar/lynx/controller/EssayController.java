@@ -3,7 +3,11 @@ package com.schoolar.lynx.controller;
 import com.schoolar.lynx.domain.dto.*;
 import com.schoolar.lynx.service.EssayBaseTextService;
 import com.schoolar.lynx.service.EssayCorrectionService;
+import com.schoolar.lynx.domain.enums.EssayCategory;
+import com.schoolar.lynx.domain.enums.EssayRecommendedLevel;
 import com.schoolar.lynx.domain.enums.EssayReviewStatus;
+import com.schoolar.lynx.domain.enums.Language;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.service.EssayQuotaService;
 import com.schoolar.lynx.service.EssayReviewService;
 import jakarta.validation.Valid;
@@ -38,9 +42,13 @@ public class EssayController {
     @GetMapping("/base-text")
     public ResponseEntity<List<EssayBaseTextSummaryDTO>> findBaseTexts(
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) Integer privacy
+            @RequestParam(required = false) Integer privacy,
+            @RequestParam(required = false) EssayCategory category,
+            @RequestParam(required = false) Language language,
+            @RequestParam(required = false) EssayRecommendedLevel recommendedLevel,
+            @RequestParam(required = false) QuestionAuthorFilter author
     ) {
-        return ResponseEntity.ok(baseTextService.findAll(search, privacy));
+        return ResponseEntity.ok(baseTextService.findAll(search, privacy, category, language, recommendedLevel, author));
     }
 
     @GetMapping("/base-text/{id}")
