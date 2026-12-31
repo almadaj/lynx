@@ -101,11 +101,27 @@ class QuestionAssignmentServiceTest {
         assertEquals(1, first.itemOrder());
         assertEquals(QuestionType.ESSAY_QUESTION, first.questionType());
         assertEquals("Past tense", first.expectedAnswer(), "o professor vê o gabarito");
+        assertEquals(openQuestion.getId(), first.sourceQuestionId(), "o professor precisa da origem para editar");
 
         AssignmentItemDTO second = result.items().get(1);
         assertEquals(2, second.itemOrder());
         assertEquals(List.of("goed", "went"), second.alternatives().stream().map(a -> a.alternativeText()).toList());
         assertEquals(Boolean.TRUE, second.alternatives().get(1).isCorrect());
+    }
+
+    @Test
+    void create_shouldAcceptAssignmentWithoutDeadline() {
+        stubCreate();
+        when(questionService.canAccess(any(), eq(teacher))).thenReturn(true);
+        when(assignmentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        LocalDateTime from = LocalDateTime.now().plusDays(1);
+        QuestionAssignmentDetailDTO result = service.create(new QuestionAssignmentRequestDTO(
+                courseClass.getId(), "Lista 1", null, from, null,
+                AssignmentCorrectionMode.AT_END, null, List.of(openQuestion.getId())
+        ));
+
+        assertNull(result.availableUntil(), "sem prazo, a lista encerra junto com a turma");
     }
 
     @Test
@@ -223,6 +239,25 @@ class QuestionAssignmentServiceTest {
         assertEquals("Lista revisada", assignment.getTitle());
         assertEquals(newDeadline, assignment.getAvailableUntil());
         assertEquals(1, assignment.getItems().size(), "as questões não podem ser recriadas");
+    }
+
+    @Test
+    void update_shouldRemoveDeadline_whenAssignmentAlreadyOpened() {
+        QuestionAssignment assignment = openedAssignment();
+        when(authUserService.get()).thenReturn(teacher);
+        when(assignmentRepository.findActiveById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(accessService.canManage(courseClass, teacher.getId())).thenReturn(true);
+        when(assignmentRepository.save(assignment)).thenReturn(assignment);
+        when(itemRepository.findAllWithAlternativesByAssignmentId(assignment.getId())).thenReturn(assignment.getItems());
+
+        QuestionAssignmentRequestDTO dto = new QuestionAssignmentRequestDTO(
+                null, assignment.getTitle(), null, assignment.getAvailableFrom(), null,
+                assignment.getCorrectionMode(), new BigDecimal("10"), List.of(multipleChoice.getId())
+        );
+
+        service.update(assignment.getId(), dto);
+
+        assertNull(assignment.getAvailableUntil());
     }
 
     // ---------- delete ----------

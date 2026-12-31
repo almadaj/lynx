@@ -193,7 +193,7 @@ public class QuestionAssignmentAttemptService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        attempt.setSubmittedAt(assignment.isClosed() ? assignment.getAvailableUntil() : now);
+        attempt.setSubmittedAt(assignment.isClosed() ? assignment.effectiveDeadline() : now);
         attempt.applyCorrection(answers, assignment.getMaxScore());
     }
 

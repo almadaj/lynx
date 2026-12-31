@@ -207,7 +207,7 @@ public class QuestionAssignmentService {
             );
         }
 
-        if (!dto.availableUntil().isAfter(LocalDateTime.now())) {
+        if (dto.availableUntil() != null && !dto.availableUntil().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O prazo deve ser uma data futura");
         }
 
@@ -309,8 +309,9 @@ public class QuestionAssignmentService {
                 ));
     }
 
+    // Sem prazo a lista fica aberta até o fim da turma.
     private void validatePeriod(LocalDateTime availableFrom, LocalDateTime availableUntil) {
-        if (!availableUntil.isAfter(availableFrom)) {
+        if (availableUntil != null && !availableUntil.isAfter(availableFrom)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "O prazo deve ser posterior à data de abertura"

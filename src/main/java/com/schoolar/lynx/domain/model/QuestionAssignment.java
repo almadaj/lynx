@@ -50,7 +50,8 @@ public class QuestionAssignment {
     @Column(name = "available_from", nullable = false)
     private LocalDateTime availableFrom;
 
-    @Column(name = "available_until", nullable = false)
+    // Nulo: sem prazo próprio, a lista encerra junto com a turma.
+    @Column(name = "available_until")
     private LocalDateTime availableUntil;
 
     @Enumerated(EnumType.STRING)
@@ -78,8 +79,7 @@ public class QuestionAssignment {
 
     // Aberta para o aluno: já começou e ainda não terminou.
     public boolean isOpen() {
-        LocalDateTime now = LocalDateTime.now();
-        return !availableFrom.isAfter(now) && availableUntil.isAfter(now);
+        return hasStarted() && !isClosed();
     }
 
     public boolean hasStarted() {
@@ -87,6 +87,14 @@ public class QuestionAssignment {
     }
 
     public boolean isClosed() {
-        return !availableUntil.isAfter(LocalDateTime.now());
+        LocalDateTime deadline = effectiveDeadline();
+        return deadline != null && !deadline.isAfter(LocalDateTime.now());
+    }
+
+    /**
+     * Prazo próprio da lista ou, sem ele, o término da turma. Nulo: a lista não encerra.
+     */
+    public LocalDateTime effectiveDeadline() {
+        return availableUntil != null ? availableUntil : courseClass.getEndDate();
     }
 }

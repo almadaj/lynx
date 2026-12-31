@@ -57,7 +57,7 @@ public class QuestionAssignmentMapper {
                 assignment.getCorrectionMode(),
                 toDouble(assignment.getMaxScore()),
                 assignment.getCreatedAt(),
-                items.stream().map(item -> toItemDTO(item, null, true)).toList()
+                items.stream().map(item -> toItemDTO(item, null, true, true)).toList()
         );
     }
 
@@ -76,7 +76,7 @@ public class QuestionAssignmentMapper {
                 .map(item -> {
                     QuestionAssignmentAnswer answer = answersByItemId.get(item.getId());
                     boolean revealKey = reviewerView || canRevealKey(assignment, attempt, answer);
-                    return toItemDTO(item, answer, revealKey);
+                    return toItemDTO(item, answer, revealKey, reviewerView);
                 })
                 .toList();
 
@@ -127,7 +127,8 @@ public class QuestionAssignmentMapper {
     private static AssignmentItemDTO toItemDTO(
             QuestionAssignmentItem item,
             QuestionAssignmentAnswer answer,
-            boolean revealKey
+            boolean revealKey,
+            boolean reviewerView
     ) {
         List<AssignmentAlternativeDTO> alternatives = item.getAlternatives().stream()
                 .map(alternative -> new AssignmentAlternativeDTO(
@@ -140,6 +141,7 @@ public class QuestionAssignmentMapper {
 
         return new AssignmentItemDTO(
                 item.getId(),
+                reviewerView ? item.getSourceQuestion().getId() : null,
                 item.getItemOrder(),
                 item.getQuestionType(),
                 item.getHeader(),

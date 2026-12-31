@@ -80,13 +80,15 @@ class QuestionAssignmentReviewServiceTest {
                 .build();
 
         multipleChoice = QuestionAssignmentItem.builder()
-                .id(UUID.randomUUID()).assignment(assignment).itemOrder(1).questionType(QuestionType.MULTIPLE_CHOICE).build();
+                .id(UUID.randomUUID()).assignment(assignment).itemOrder(1).questionType(QuestionType.MULTIPLE_CHOICE)
+                .sourceQuestion(Question.builder().id(UUID.randomUUID()).build()).build();
         QuestionAssignmentItemAlternative correct = QuestionAssignmentItemAlternative.builder()
                 .id(UUID.randomUUID()).item(multipleChoice).altOrder(1).alternativeText("went").isCorrect(true).build();
         multipleChoice.getAlternatives().add(correct);
 
         openQuestion = QuestionAssignmentItem.builder()
                 .id(UUID.randomUUID()).assignment(assignment).itemOrder(2).questionType(QuestionType.ESSAY_QUESTION)
+                .sourceQuestion(Question.builder().id(UUID.randomUUID()).build())
                 .expectedAnswer("Past tense").build();
 
         attempt = QuestionAssignmentAttempt.builder()

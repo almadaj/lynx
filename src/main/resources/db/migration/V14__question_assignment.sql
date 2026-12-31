@@ -11,7 +11,8 @@ CREATE TABLE academico.question_assignment (
     title VARCHAR(150) NOT NULL,
     description TEXT,
     available_from TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
-    available_until TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
+    -- Nulo: sem prazo próprio, a lista encerra junto com a turma.
+    available_until TIMESTAMP(6) WITHOUT TIME ZONE,
     correction_mode VARCHAR(20) NOT NULL,
     max_score NUMERIC(5,2),
     created_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
@@ -24,7 +25,7 @@ CREATE TABLE academico.question_assignment (
         CHECK (correction_mode IN ('IMMEDIATE', 'AT_END')),
 
     CONSTRAINT chk_question_assignment_period
-        CHECK (available_until > available_from),
+        CHECK (available_until IS NULL OR available_until > available_from),
 
     CONSTRAINT chk_question_assignment_max_score
         CHECK (max_score IS NULL OR max_score > 0),

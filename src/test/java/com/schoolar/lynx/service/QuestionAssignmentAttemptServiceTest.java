@@ -284,6 +284,7 @@ class QuestionAssignmentAttemptServiceTest {
         assertNotNull(result.submittedAt());
         assertEquals(Boolean.TRUE, result.items().get(0).answer().isCorrect());
         assertEquals("Past tense", result.items().get(1).expectedAnswer(), "no AT_END o gabarito aparece após o envio");
+        assertNull(result.items().get(1).sourceQuestionId(), "a origem no banco não vai para o aluno");
     }
 
     @Test
