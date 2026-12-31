@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,6 +92,17 @@ class NotificationServiceTest {
     }
 
     @Test
+    void heartbeatShouldNotCompleteEmitterWhenSendFails() {
+        UUID userId = UUID.randomUUID();
+        CountingEmitter dead = new CountingEmitter(true);
+        notificationService.register(userId, dead);
+
+        assertDoesNotThrow(() -> notificationService.sendHeartbeat());
+
+        assertEquals(0, dead.completeWithErrorAttempts);
+    }
+
+    @Test
     void heartbeatShouldNotQueryDatabase() {
         notificationService.register(UUID.randomUUID(), new CountingEmitter(false));
 
@@ -154,6 +166,7 @@ class NotificationServiceTest {
     private static class CountingEmitter extends SseEmitter {
         private final boolean failOnSend;
         private int sendAttempts;
+        private int completeWithErrorAttempts;
 
         CountingEmitter(boolean failOnSend) {
             this.failOnSend = failOnSend;
@@ -165,6 +178,13 @@ class NotificationServiceTest {
             if (failOnSend) {
                 throw new IOException("Broken pipe");
             }
+        }
+
+        @Override
+        public void completeWithError(Throwable ex) {
+            completeWithErrorAttempts++;
+            // Simula o Tomcat após o onError: completar fora do container é proibido
+            throw new IllegalStateException("AsyncContext already in error state");
         }
     }
 }

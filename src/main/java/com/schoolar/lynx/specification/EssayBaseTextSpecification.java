@@ -1,5 +1,9 @@
 package com.schoolar.lynx.specification;
 
+import com.schoolar.lynx.domain.enums.EssayCategory;
+import com.schoolar.lynx.domain.enums.EssayRecommendedLevel;
+import com.schoolar.lynx.domain.enums.Language;
+import com.schoolar.lynx.domain.enums.QuestionAuthorFilter;
 import com.schoolar.lynx.domain.model.EssayBaseText;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
@@ -37,7 +41,27 @@ public class EssayBaseTextSpecification {
         };
     }
 
-    public static Specification<EssayBaseText> filter(String search, Integer privacy) {
+    // Mesmo filtro de autoria do banco de questões; sem filtro (null) não restringe.
+    public static Specification<EssayBaseText> byAuthor(QuestionAuthorFilter filter, UUID userId) {
+        return (root, query, cb) -> {
+            if (filter == null) {
+                return cb.conjunction();
+            }
+
+            return switch (filter) {
+                case MINE -> cb.equal(root.get("author").get("id"), userId);
+                case OTHERS -> cb.notEqual(root.get("author").get("id"), userId);
+            };
+        };
+    }
+
+    public static Specification<EssayBaseText> filter(
+            String search,
+            Integer privacy,
+            EssayCategory category,
+            Language language,
+            EssayRecommendedLevel recommendedLevel
+    ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -50,6 +74,18 @@ public class EssayBaseTextSpecification {
 
             if (privacy != null) {
                 predicates.add(cb.equal(root.get("privacy"), privacy));
+            }
+
+            if (category != null) {
+                predicates.add(cb.equal(root.get("category"), category));
+            }
+
+            if (language != null) {
+                predicates.add(cb.equal(root.get("language"), language));
+            }
+
+            if (recommendedLevel != null) {
+                predicates.add(cb.equal(root.get("recommendedLevel"), recommendedLevel));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
