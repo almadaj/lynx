@@ -163,6 +163,9 @@ public class QuestionService {
             Integer privacy,
             Pageable pageable
     ) {
+        // O banco contém o gabarito: aluno só acessa questões pelas listas da turma.
+        authorizationService.requireInAnyCompany(Role.TEACHER);
+
         User loggedUser = authUserService.get();
 
         List<UUID> companyIds = userCompanyRepository
@@ -194,6 +197,9 @@ public class QuestionService {
     }
 
     public QuestionResponseDTO findById(UUID id) {
+        // O banco contém o gabarito: aluno só acessa questões pelas listas da turma.
+        authorizationService.requireInAnyCompany(Role.TEACHER);
+
         Question question = questionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -221,6 +227,9 @@ public class QuestionService {
 
     //QuestionAlternatives
     public List<AlternativesResponseDTO> findAlternatives(UUID questionId) {
+        // O banco contém o gabarito: aluno só acessa questões pelas listas da turma.
+        authorizationService.requireInAnyCompany(Role.TEACHER);
+
         Question question = questionRepository.findById(questionId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -355,7 +364,8 @@ public class QuestionService {
         }
     }
 
-    private boolean canAccess(Question question, User loggedUser) {
+    // Também usado ao montar listas: o professor só indica questões que consegue ver no banco.
+    public boolean canAccess(Question question, User loggedUser) {
         return switch (question.getPrivacy()) {
             case 0 -> true;
 

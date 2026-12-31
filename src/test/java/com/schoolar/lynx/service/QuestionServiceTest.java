@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -123,6 +124,50 @@ class QuestionServiceTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+    }
+
+    // ---------- leitura do banco por aluno ----------
+
+    @Test
+    void findById_shouldThrowForbidden_whenUserIsNotTeacherInAnyCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).requireInAnyCompany(Role.TEACHER);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> service.findById(question.getId())
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(questionRepository, alternativesRepository);
+    }
+
+    @Test
+    void findAlternatives_shouldThrowForbidden_whenUserIsNotTeacherInAnyCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).requireInAnyCompany(Role.TEACHER);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> service.findAlternatives(question.getId())
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(questionRepository, alternativesRepository);
+    }
+
+    @Test
+    void findAll_shouldThrowForbidden_whenUserIsNotTeacherInAnyCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Permissão insuficiente"))
+                .when(authorizationService).requireInAnyCompany(Role.TEACHER);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> service.findAll(null, null, null, null, null, Pageable.unpaged())
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(questionRepository);
     }
 
     // ---------- addAlternativesToQuestion ----------
