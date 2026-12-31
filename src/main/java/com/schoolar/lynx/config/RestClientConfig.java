@@ -14,6 +14,7 @@ public class RestClientConfig {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
+    static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
     @Bean
     public RestClient.Builder restClientBuilder() {
@@ -35,11 +36,23 @@ public class RestClientConfig {
      */
     @Bean
     public RestClient essayCorrectionRestClient(
-            @Value("${integration.essay-correction-ai.read-timeout:60s}") Duration readTimeout
+            @Value("${integration.essay-correction-ai.read-timeout:60s}") Duration readTimeout,
+            @Value("${integration.essay-correction-ai.token}") String token
     ) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
         requestFactory.setReadTimeout(readTimeout);
-        return RestClient.builder().requestFactory(requestFactory).build();
+        return essayCorrectionBuilder(token).requestFactory(requestFactory).build();
+    }
+
+    /**
+     * O serviço de correção só aceita chamadas com o token interno, para que a chave da IA
+     * não possa ser usada por quem descobrir a URL.
+     */
+    static RestClient.Builder essayCorrectionBuilder(String token) {
+        if (token == null || token.isBlank()) {
+            throw new IllegalStateException("integration.essay-correction-ai.token não está configurado");
+        }
+        return RestClient.builder().defaultHeader(INTERNAL_TOKEN_HEADER, token);
     }
 }

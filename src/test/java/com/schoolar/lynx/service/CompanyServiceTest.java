@@ -202,4 +202,16 @@ class CompanyServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         verifyNoInteractions(companyRepository, userCompanyRepository);
     }
+
+    @Test
+    void findByIdShouldRejectUserOutsideTheCompany() {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário não pertence à empresa."))
+                .when(authorizationService).require(Role.STUDENT, companyId);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.findById(companyId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verifyNoInteractions(companyRepository);
+    }
 }

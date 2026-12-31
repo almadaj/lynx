@@ -161,6 +161,8 @@ public class CompanyService {
 
     @Transactional(readOnly = true)
     public CompanyResponseDTO findById(UUID id) {
+        authorizationService.require(Role.STUDENT, id);
+
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

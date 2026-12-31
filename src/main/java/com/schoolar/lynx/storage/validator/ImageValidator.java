@@ -1,5 +1,6 @@
 package com.schoolar.lynx.storage.validator;
 
+import com.schoolar.lynx.exception.InvalidInputException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,8 +30,8 @@ public class ImageValidator extends FileValidator {
         if (extension == null ||
                 !ALLOWED_EXTENSIONS_IMAGE.contains(extension.toLowerCase())) {
 
-            throw new IllegalArgumentException(
-                    "Formato de imagem inválido. Formatos permitidos: jpg, jpeg, png e webp."
+            throw new InvalidInputException(
+                    "Formato de imagem inválido. Formatos permitidos: jpg, jpeg e png."
             );
         }
     }
@@ -41,7 +42,7 @@ public class ImageValidator extends FileValidator {
         if (contentType == null ||
                 !ALLOWED_CONTENT_TYPES_IMAGE.contains(contentType.toLowerCase())) {
 
-            throw new IllegalArgumentException(
+            throw new InvalidInputException(
                     "Tipo de arquivo inválido."
             );
         }
@@ -52,13 +53,13 @@ public class ImageValidator extends FileValidator {
             BufferedImage image = ImageIO.read(file.getInputStream());
 
             if (image == null) {
-                throw new IllegalArgumentException(
+                throw new InvalidInputException(
                         "O arquivo enviado não é uma imagem válida."
                 );
             }
 
         } catch (IOException e) {
-            throw new IllegalArgumentException(
+            throw new InvalidInputException(
                     "Não foi possível validar a imagem.",
                     e
             );
@@ -67,8 +68,8 @@ public class ImageValidator extends FileValidator {
 
     protected void validateSize(MultipartFile file) {
         if (file.getSize() > MAX_FILE_SIZE_IMAGE) {
-            throw new IllegalArgumentException(
-                    "O arquivo deve possuir no máximo 1 MB."
+            throw new InvalidInputException(
+                    "O arquivo deve possuir no máximo 3 MB."
             );
         }
     }
